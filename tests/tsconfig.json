@@ -8,7 +8,9 @@
     "skipLibCheck": true,
     "noEmit": true,
     "noUnusedLocals": true,
-    "noUnusedParameters": true
+    "noUnusedParameters": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
   },
-  "include": ["placeholder.ts"]
+  "include": ["placeholder.ts", "**/*.mts"]
 }
