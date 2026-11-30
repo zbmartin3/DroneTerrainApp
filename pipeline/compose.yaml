@@ -1,10 +1,7 @@
-# NodeODM bind-mount service for DroneTerrainApp (M0).
+# NodeODM bind-mount service for DroneTerrainApp.
 #
-# This file only declares the container. It does not start NodeODM, pull the
-# image, health-check it, encode presets, or run a job. M0 leaves the image
-# unpulled. Do not `docker pull` or `docker compose up` from this milestone.
-#
-# Invoke later as: docker compose -f pipeline/compose.yaml
+# This file declares the container. Lifecycle (start, pull, health) lives in
+# pipeline/src/lifecycle.ts. Invoke as: docker compose -f pipeline/compose.yaml
 # Docker context on this host is `orbstack`.
 #
 # Host lock (ARCHITECTURE.md / CONTRACT.json, 2026-11-29):
@@ -39,21 +36,25 @@
 # Image layers and the container writable layer stay in OrbStack image
 # storage, which is the allowed exception.
 #
-# M1 job input (not implemented in this service):
-#   A future runner will add a per-job bind mount of the user-provided
-#   absolute source folder, read-only, at the same absolute path inside
-#   the container. Shape, deliberately absent below because source_dir is
-#   chosen per job and must not be hardcoded, and fixtures/ must not be
-#   mounted:
+# M1 zero-copy input (not a static mount in this file):
+#   source_dir is chosen per job, so it is not listed below. The harness
+#   requires this file's volumes to be exactly the two runtime binds.
+#   The runner writes a compose override under runtime/ (outside git) that
+#   adds one read-only bind of that absolute source_dir at the same path,
+#   and recreates this container only when no task is running.
 #
 #     - type: bind
-#       source: <absolute source_dir from the folder picker>
+#       source: <absolute source_dir>
 #       target: <the same absolute path>
 #       read_only: true
 #
-#   NodeODM reads the JPEGs from that path directly (bind mount or
-#   equivalent direct path access). Do not copy JPEGs into runtime job
-#   inputs. Do not HTTP-upload JPEGs. Zero-copy.
+#   Ingestion is NodeODM POST /task/new/init, symlinks in the upload
+#   directory, then POST /task/new/commit. No JPEG bytes are uploaded.
+#   NodeODM moves that upload directory onto /var/www/data/<uuid>/images
+#   with fs.rename. A cross-device move would copy symlink targets, so
+#   the entrypoint below puts /var/www/tmp on the runtime bind (same
+#   filesystem as /var/www/data) and the move stays a rename. The
+#   symlinks point at the read-only source_dir bind.
 #
 # restart is "no": this file is not an auto-start policy.
 
@@ -63,6 +64,11 @@ services:
     platform: linux/arm64
     restart: "no"
     privileged: false
+    # /usr/bin/node is the image's node.sh (nvm). /var/www/tmp must live on
+    # the /var/www/data bind so task commit can rename symlinks, not copy.
+    entrypoint: ["/bin/bash", "-lc"]
+    command:
+      - "set -euo pipefail; mkdir -p /var/www/data/upload-tmp; if [ -e /var/www/tmp ] && [ ! -L /var/www/tmp ]; then rm -rf /var/www/tmp; fi; ln -sfn /var/www/data/upload-tmp /var/www/tmp; exec /usr/bin/node /var/www/index.js"
     ports:
       - "127.0.0.1:3000:3000"
     cpus: "12"
