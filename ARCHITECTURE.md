@@ -91,3 +91,17 @@ Presets: `fast_preview` and `high_detail`.
 | 2026-11-29 19:21 | OrbStack `memory_mib=40960` applied (docker Total Memory ~39.2 GiB). |
 | 2026-11-29 19:21 | `orthomosaic_path` is `null` when no orthomosaic is produced. |
 | 2026-11-29 19:20 | Fixture `dev_sample/`: 20 DJI JPEGs, 20/20 EXIF GPS. Two roughly parallel E–W lines. M4 100+ flight still expected in `fixtures/scale_flight/`. |
+
+## Decision log
+
+Recorded 2026-11-30 for M1. The section above is unchanged.
+
+(a) Fixture geometry: thin 2-line strip, south line 14 photos / north line 6, cross-track 25.2 m, DJI_0035 to DJI_0041 unpaired. Accepted for M1. M4 needs a 100+ photo grid.
+
+(b) `bounds_meters` is `{min_xyz, max_xyz}` in centered meters. No CONTRACT change.
+
+(c) Repo origin is a repo-only SSH deploy key via the host alias `github.com-droneterrain`. No PAT, no pool or minted tokens.
+
+(d) PR #1 rebase-merge rewrote the SHA, so PR #2/#3 were restacked as PR #4/#5 with identical trees. The merge-commit method is used thereafter, and PR #2/#3 are superseded.
+
+(e) Zero-copy NodeODM ingestion: `POST /task/new/init` (multipart fields only, no file parts), then symlinks in the upload directory, then `POST /task/new/commit`. The container entrypoint points `/var/www/tmp` at `/var/www/data/upload-tmp` so commit's `fs.rename` stays on one filesystem and does not copy symlink targets. Each symlink targets the absolute `source_dir` path, which is a per-job read-only bind at that same path. The static compose file keeps only the two runtime binds. The container is recreated for a new source bind only when no task is queued or running.
