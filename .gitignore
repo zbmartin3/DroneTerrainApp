@@ -1,0 +1,72 @@
+# DroneTerrainApp git exclusions.
+# CONTRACT.json git_exclusions: raw drone JPEGs, .glb meshes,
+# .dmg / .app binaries, runtime/ contents, fixtures/ contents.
+# Patterns are unanchored so they match copies inside this repo.
+# The same names under the parent workspace (../fixtures, ../runtime,
+# ../builds, ../logs) are outside this work tree, so Git cannot add them.
+# The ../ patterns below document that boundary for check-ignore.
+
+# Parent workspace (outside this work tree)
+../fixtures/
+../runtime/
+../builds/
+../logs/
+
+# In-repo copies of workspace dirs
+fixtures/
+runtime/
+builds/
+logs/
+
+# Raw drone JPEGs
+*.jpg
+*.jpeg
+*.JPG
+*.JPEG
+*.jpe
+*.JPE
+
+# Meshes
+*.glb
+*.GLB
+
+# Installer and app binaries
+*.dmg
+*.DMG
+*.app
+*.app/
+
+# OS junk
+.DS_Store
+**/.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Package managers and caches
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/
+
+# TypeScript / bundler / Electron Builder outputs
+dist/
+out/
+release/
+build/
+.vite/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.electron-builder/
+
+# Editor / local env
+.idea/
+.vscode/
+*.swp
+.env
+.env.*
+!.env.example
