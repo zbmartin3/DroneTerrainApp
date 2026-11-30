@@ -11,3 +11,19 @@ export function createPipelinePlaceholder(): PipelinePlaceholder {
     implemented: false,
   };
 }
+
+export type {
+  BoundsMeters,
+  JobMetadata,
+  JobMetadataField,
+  JobPreset,
+  MetadataFieldError,
+  MetadataValidationResult,
+} from "./metadata.js";
+
+export {
+  JOB_METADATA_FIELDS,
+  JOB_PRESETS,
+  isJobMetadata,
+  validateJobMetadata,
+} from "./metadata.js";
