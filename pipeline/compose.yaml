@@ -1,0 +1,81 @@
+# NodeODM bind-mount service for DroneTerrainApp (M0).
+#
+# This file only declares the container. It does not start NodeODM, pull the
+# image, health-check it, encode presets, or run a job. M0 leaves the image
+# unpulled. Do not `docker pull` or `docker compose up` from this milestone.
+#
+# Invoke later as: docker compose -f pipeline/compose.yaml
+# Docker context on this host is `orbstack`.
+#
+# Host lock (ARCHITECTURE.md / CONTRACT.json, 2026-11-29):
+#   Apple M5 Pro, 18-core, 64 GB, arm64, macOS.
+#   OrbStack VM: 18 CPU, memory_mib=40960 (~40 GiB).
+#   CPU-only. Linux containers on macOS have no Metal GPU passthrough.
+#   No GPU devices, no nvidia runtime, and no device reservations are set.
+#   `runtime` is omitted on purpose so the default non-GPU runtime is used.
+#
+# Resource ceiling for this one service (not a 100+ photo preset; those
+# ceilings are M1):
+#   cpus: 12 of the VM's 18
+#   memory: 32g (32 GiB = 32768 MiB), under the VM's 40960 MiB
+# The service must not ask the VM for more RAM than memory_mib=40960.
+# Headroom stays inside the VM for OrbStack itself. memswap_limit matches
+# mem_limit so the container is not given swap beyond that RAM ceiling.
+#
+# Job data — bind mount only:
+#   The only host path mounted for job data is
+#   /Users/zmartin/Documents/DroneTerrainApp/runtime/
+#   Named volumes are forbidden for job data. Anonymous volumes are not
+#   used either. NodeODM's image declares VOLUME /var/www/data; that path
+#   is bind-mounted from runtime/ so Docker does not create an anonymous
+#   volume for it. The same host directory is also bind-mounted at its
+#   macOS absolute path so runtime/jobs/<job_id>/ matches inside the
+#   container. Both mounts are that one host directory.
+#   create_host_path is false: Compose must not invent the directory.
+#
+# The service has no mount of the git repo, fixtures/, builds/, or logs/.
+# It cannot write host project files outside
+# /Users/zmartin/Documents/DroneTerrainApp/ (runtime/ is inside that root).
+# Image layers and the container writable layer stay in OrbStack image
+# storage, which is the allowed exception.
+#
+# M1 job input (not implemented in this service):
+#   A future runner will add a per-job bind mount of the user-provided
+#   absolute source folder, read-only, at the same absolute path inside
+#   the container. Shape, deliberately absent below because source_dir is
+#   chosen per job and must not be hardcoded, and fixtures/ must not be
+#   mounted:
+#
+#     - type: bind
+#       source: <absolute source_dir from the folder picker>
+#       target: <the same absolute path>
+#       read_only: true
+#
+#   NodeODM reads the JPEGs from that path directly (bind mount or
+#   equivalent direct path access). Do not copy JPEGs into runtime job
+#   inputs. Do not HTTP-upload JPEGs. Zero-copy.
+#
+# restart is "no": this file is not an auto-start policy.
+
+services:
+  nodeodm:
+    image: opendronemap/nodeodm:3.6.2
+    platform: linux/arm64
+    restart: "no"
+    privileged: false
+    ports:
+      - "127.0.0.1:3000:3000"
+    cpus: "12"
+    mem_limit: 32g
+    memswap_limit: 32g
+    volumes:
+      - type: bind
+        source: /Users/zmartin/Documents/DroneTerrainApp/runtime
+        target: /var/www/data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /Users/zmartin/Documents/DroneTerrainApp/runtime
+        target: /Users/zmartin/Documents/DroneTerrainApp/runtime
+        bind:
+          create_host_path: false
