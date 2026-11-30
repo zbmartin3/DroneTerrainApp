@@ -1,0 +1,20 @@
+{
+  "name": "drone-terrain-app",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Standalone macOS drone-to-3D terrain app. M0 empty shell.",
+  "workspaces": [
+    "app",
+    "pipeline"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p app --noEmit && tsc -p pipeline --noEmit && tsc -p tests --noEmit",
+    "build": "tsc -p app --noEmit && tsc -p pipeline --noEmit && tsc -p tests --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "version": "1.0.0",
+  "locked_by": "Terrain-Coordinator",
+  "locked_at": "2026-11-29T19:21:00-05:00",
+  "workspace_root": "/Users/zmartin/Documents/DroneTerrainApp",
+  "github_repo": "https://github.com/zbmartin3/DroneTerrainApp",
+  "change_control": "Any change to this file requires Terrain-Coordinator sign-off before merge.",
+  "input": {
+    "type": "absolute_local_folder",
+    "extensions": [".jpg", ".jpeg"],
+    "copy": false,
+    "http_upload": false,
+    "notes": "Zero-copy. Electron native folder picker supplies the path. NodeODM must bind-mount or read the path directly. Never duplicate JPEGs into the repo, runtime job inputs, or an HTTP upload."
+  },
+  "preflight": {
+    "artifact": "preflight.json",
+    "required_fields": {
+      "source_dir": "string, absolute path of the input folder",
+      "image_count": "integer, count of .jpg/.jpeg files",
+      "valid_gps_count": "integer, images with usable EXIF GPS",
+      "bounding_box_wgs84": "object, WGS84 bounds of GPS footprints",
+      "footprint_points": "array of WGS84 points, one per valid-GPS image",
+      "estimated_overlap_pct": "number, estimated forward/side overlap percent",
+      "warnings": "array of string",
+      "pass": "boolean, true only when the folder is acceptable to submit to NodeODM"
+    }
+  },
+  "job_output": {
+    "directory": "/Users/zmartin/Documents/DroneTerrainApp/runtime/jobs/<job_id>/",
+    "model_glb": {
+      "path": "model.glb",
+      "format": "glTF 2.0 binary",
+      "self_contained": true,
+      "y_up": true,
+      "center": [0, 0, 0],
+      "notes": "Always pass gltf: true to NodeODM. Pipeline post-process MUST emit a valid Y-up mesh centered at local origin [0,0,0]."
+    },
+    "metadata_json": {
+      "path": "metadata.json",
+      "required_fields": {
+        "job_id": "string",
+        "source_dir": "string, absolute input folder",
+        "preset": "string, fast_preview or high_detail",
+        "crs": "string, coordinate reference system of the reconstruction before local centering",
+        "origin_offset_xyz": "array of 3 numbers, world/CRS translation applied to center the mesh at [0,0,0]",
+        "bounds_meters": "object, axis-aligned bounds of the centered mesh in meters",
+        "gsd_cm": "number, ground sample distance in centimeters",
+        "processing_seconds": "number",
+        "model_path": "string, absolute path to model.glb",
+        "orthomosaic_path": "string, absolute path to orthomosaic.tif if produced, else empty string or null as implemented consistently and documented in ARCHITECTURE.md"
+      }
+    },
+    "orthomosaic_tif": {
+      "path": "orthomosaic.tif"
+    }
+  },
+  "runtime_storage": {
+    "bind_mounts_only": true,
+    "named_volumes_for_job_data": false,
+    "allowed_root": "/Users/zmartin/Documents/DroneTerrainApp/runtime/"
+  },
+  "nodeodm": {
+    "image": "opendronemap/nodeodm:3.6.2",
+    "platform": "linux/arm64",
+    "runtime": "OrbStack on macOS, CPU-only",
+    "gltf": true,
+    "presets": ["fast_preview", "high_detail"],
+    "vm_memory_mib_target": 40960,
+    "vm_memory_mib_range": [40960, 49152],
+    "host": "Apple M5 Pro, 18-core, 64GB"
+  },
+  "git_exclusions": [
+    "raw drone JPEGs",
+    ".glb meshes",
+    ".dmg / .app binaries",
+    "runtime/ contents",
+    "fixtures/ contents"
+  ],
+  "consumer": {
+    "notes": "Electron app and Three.js viewer consume preflight.json, model.glb, and metadata.json as a black box. UI code must not hardcode NodeODM flags."
+  }
+}
