@@ -22,6 +22,7 @@ export {
   DockerSocketError,
   HealthCheckError,
   ImagePullError,
+  CancelRefusedError,
   JobError,
   NodeOdmError,
   OrbStackError,

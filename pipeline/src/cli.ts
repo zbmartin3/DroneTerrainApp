@@ -1,14 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { sleep } from "./command.ts";
-import { PipelineError } from "./errors.ts";
+import { runCommand, sleep } from "./command.ts";
+import { CancelRefusedError, PipelineError } from "./errors.ts";
 import { fingerprintDirectory, fingerprintDocument } from "./fingerprint.ts";
-import { cancelJob, runJob } from "./job.ts";
+import { cancelJob, removeTaskProject, runJob } from "./job.ts";
 import { downNodeOdm, ensureNodeOdm, nodeOdmContainerId, restartNodeOdm, stopNodeOdm } from "./lifecycle.ts";
 import type { JobPreset } from "./metadata.ts";
 import { NodeOdmClient, TASK_STATUS } from "./nodeodm.ts";
-import { LOG_DIR } from "./paths.ts";
+import { JOBS_DIR, LOG_DIR, RUNTIME_DIR } from "./paths.ts";
 import { assertSubmittable, runPreflight } from "./preflight.ts";
 import { ingestZeroCopy } from "./zero-copy.ts";
 
@@ -62,9 +62,9 @@ async function spike(args: readonly string[]): Promise<void> {
     }
     log(`images_count ${ingested.taskInfo.imagesCount}`);
     log(`task_status ${ingested.taskInfo.statusCode}`);
+    let status = ingested.taskInfo.statusCode;
     try {
       await client.cancelTask(ingested.uuid);
-      let status = ingested.taskInfo.statusCode;
       for (let attempt = 0; attempt < 30; attempt += 1) {
         status = (await client.taskInfo(ingested.uuid)).statusCode;
         if (status === TASK_STATUS.CANCELED || status === TASK_STATUS.FAILED) break;
@@ -73,6 +73,11 @@ async function spike(args: readonly string[]): Promise<void> {
       log(`cancel_status ${status}`);
     } catch (error) {
       log(`cancel_error ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const removed = removeTaskProject(ingested.uuid, [sourceDir]);
+    log(`task_dir_removed ${removed.path} existed=${removed.existed} remains=${fs.existsSync(removed.path)}`);
+    if (fs.existsSync(removed.path)) {
+      throw new PipelineError("zero_copy", `spike left task dir ${removed.path}`);
     }
     const after = fingerprintDirectory(sourceDir);
     const beforeDoc = fingerprintDocument(before);
@@ -107,6 +112,7 @@ async function spike(args: readonly string[]): Promise<void> {
 
 async function cancelDemo(args: readonly string[]): Promise<void> {
   const sourceDir = path.resolve(requireFlag(args, "--source"));
+  const completedUuid = requireFlag(args, "--completed");
   const logPath = path.resolve(flag(args, "--log") ?? path.join(LOG_DIR, "cancel.log"));
   fs.mkdirSync(path.dirname(logPath), { recursive: true });
   const lines: string[] = [];
@@ -118,6 +124,8 @@ async function cancelDemo(args: readonly string[]): Promise<void> {
   try {
     await ensureNodeOdm({ sourceDir });
     const id = await nodeOdmContainerId();
+    log(`container ${id}`);
+    log(`defunct_before ${await defunctReport(id)}`);
     const { presetOptions } = await import("./presets.ts");
     const ingested = await ingestZeroCopy({
       client,
@@ -126,19 +134,55 @@ async function cancelDemo(args: readonly string[]): Promise<void> {
       name: "m1-cancel-demo",
       options: presetOptions("fast_preview"),
     });
+    const taskDir = path.join(RUNTIME_DIR, ingested.uuid);
     log(`uuid ${ingested.uuid}`);
     log(`status_before_cancel ${ingested.taskInfo.statusCode}`);
-    await client.cancelTask(ingested.uuid);
-    let status = ingested.taskInfo.statusCode;
-    for (let attempt = 0; attempt < 30; attempt += 1) {
-      status = (await client.taskInfo(ingested.uuid)).statusCode;
-      if (status === TASK_STATUS.CANCELED || status === TASK_STATUS.FAILED) break;
-      await sleep(1000);
+    log(`task_dir_before ${taskDir} exists=${fs.existsSync(taskDir)}`);
+    const canceled = await cancelJob(ingested.uuid);
+    log(`cancel_status ${canceled.statusCode}`);
+    log(`marker ${canceled.markerPath}`);
+    log(`marker_body ${fs.readFileSync(canceled.markerPath, "utf8").trim()}`);
+    log(`removed_task_dir ${canceled.removedTaskDir} existed_before_remove=${canceled.taskDirExisted}`);
+    log(`task_dir_after exists=${fs.existsSync(taskDir)}`);
+    log(`job_dir ${path.join(JOBS_DIR, ingested.uuid)}`);
+    log(`metadata_written ${fs.existsSync(path.join(JOBS_DIR, ingested.uuid, "metadata.json"))}`);
+    const completedDir = path.join(RUNTIME_DIR, completedUuid);
+    const completedMeta = path.join(JOBS_DIR, completedUuid, "metadata.json");
+    const completedMarker = path.join(JOBS_DIR, completedUuid, "job-status.json");
+    log(`completed_task_dir_before ${completedDir} exists=${fs.existsSync(completedDir)}`);
+    log(`completed_metadata_before exists=${fs.existsSync(completedMeta)}`);
+    try {
+      await cancelJob(completedUuid);
+      log("completed_cancel UNEXPECTED_SUCCESS");
+      throw new PipelineError("job", `cancel of completed task ${completedUuid} was not refused`);
+    } catch (error) {
+      if (!(error instanceof CancelRefusedError)) throw error;
+      log(`completed_cancel_refused ${error.message}`);
     }
-    log(`cancel_status ${status}`);
-    if (status !== TASK_STATUS.CANCELED) throw new PipelineError("job", `cancel left status ${status}`);
+    log(`completed_task_dir_after exists=${fs.existsSync(completedDir)}`);
+    log(`completed_metadata_after exists=${fs.existsSync(completedMeta)}`);
+    log(`completed_marker_absent ${!fs.existsSync(completedMarker)}`);
+    log(`defunct_after ${await defunctReport(id)}`);
+    if (canceled.statusCode !== TASK_STATUS.CANCELED) {
+      throw new PipelineError("job", `cancel left status ${canceled.statusCode}`);
+    }
+    if (fs.existsSync(taskDir)) throw new PipelineError("job", `task dir still present: ${taskDir}`);
+    if (!fs.existsSync(canceled.markerPath)) throw new PipelineError("job", "canceled marker missing");
   } finally {
     fs.writeFileSync(logPath, `${lines.join("\n")}\n`, "utf8");
+  }
+}
+
+async function defunctReport(containerId: string): Promise<string> {
+  try {
+    const listed = await runCommand("docker", ["exec", containerId, "ps", "-ax", "-o", "pid,stat,comm"]);
+    const zombies = listed.stdout
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => (line.split(/\s+/)[1] ?? "").startsWith("Z"));
+    return `count=${zombies.length}${zombies.length > 0 ? ` ${zombies.join(" | ")}` : ""}`;
+  } catch (error) {
+    return `unavailable ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
@@ -206,8 +250,8 @@ async function main(): Promise<void> {
     return;
   }
   if (command === "job" && tail[0] === "cancel") {
-    const info = await cancelJob(requireFlag(tail.slice(1), "--uuid"));
-    console.log(JSON.stringify({ uuid: info.uuid, statusCode: info.statusCode }));
+    const result = await cancelJob(requireFlag(tail.slice(1), "--uuid"));
+    console.log(JSON.stringify(result));
     return;
   }
   if (command === "job" && tail[0] === "cancel-demo") {
@@ -216,7 +260,7 @@ async function main(): Promise<void> {
   }
   throw new PipelineError(
     "cli",
-    "usage: lifecycle up|stop|down|restart [--source dir] | preflight --source dir --out file [--require-pass true] | spike --source dir [--log file] | job run --source dir --preset fast_preview|high_detail --evidence dir | job cancel --uuid id | job cancel-demo --source dir --log file",
+    "usage: lifecycle up|stop|down|restart [--source dir] | preflight --source dir --out file [--require-pass true] | spike --source dir [--log file] | job run --source dir --preset fast_preview|high_detail --evidence dir | job cancel --uuid id | job cancel-demo --source dir --completed uuid --log file",
   );
 }
 

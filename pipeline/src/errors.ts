@@ -79,3 +79,10 @@ export class JobError extends PipelineError {
     super("job", message, options);
   }
 }
+
+/** Cancel was asked for a task that already reached COMPLETED or FAILED. */
+export class CancelRefusedError extends JobError {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+  }
+}
