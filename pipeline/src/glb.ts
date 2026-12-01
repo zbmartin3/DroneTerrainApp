@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { Document, NodeIO, type Primitive } from "@gltf-transform/core";
 
+import { runCommand } from "./command.ts";
 import { JobError } from "./errors.ts";
 import type { BoundsMeters } from "./metadata.ts";
 
@@ -21,8 +22,12 @@ export interface MeshStats {
   readonly centered: boolean;
 }
 
-/** Bbox center and vertex centroid must both land inside this distance of the origin. */
-export const CENTER_TOLERANCE_M = 0.05;
+/**
+ * D1 pass criterion. Each component of the axis-aligned bbox midpoint must
+ * lie within this distance of 0. The vertex centroid is reported on
+ * MeshStats and is not part of `centered`.
+ */
+export const CENTER_TOLERANCE_M = 0.01;
 
 interface ObjModel {
   readonly vertices: Float64Array;
@@ -174,9 +179,18 @@ export async function writeCenteredGlb(input: {
   readonly outputPath: string;
   readonly eastOffset: number;
   readonly northOffset: number;
+  /** Longest side of an embedded texture. Omit to embed the ODM image unchanged. */
+  readonly maxTextureEdge?: number;
 }): Promise<{ stats: MeshStats; origin_offset_xyz: readonly [number, number, number] }> {
   const model = parseObj(input.objPath);
   const textures = loadMtl(input.objPath);
+  const embedded = new Map<string, string>();
+  const temporary: string[] = [];
+  for (const texturePath of new Set(textures.values())) {
+    const capped = await capTextureEdge(texturePath, input.maxTextureEdge);
+    embedded.set(texturePath, capped.path);
+    if (capped.temporary) temporary.push(capped.path);
+  }
   const seen = new Set<number>();
   const unique: Array<[number, number, number]> = [];
   const corners: Array<readonly [number, number, number]> = [];
@@ -249,16 +263,49 @@ export async function writeCenteredGlb(input: {
         document.createAccessor().setType("VEC3").setArray(normalValues).setBuffer(buffer),
       );
     }
-    attachTexture(document, primitive, textures.get(group.material), group.material);
+    attachTexture(document, primitive, embedded.get(textures.get(group.material) ?? "") ?? textures.get(group.material), group.material);
     mesh.addPrimitive(primitive);
   }
   scene.addChild(document.createNode("terrain").setMesh(mesh));
   document.getRoot().setDefaultScene(scene);
   document.getRoot().getAsset().generator = "drone-terrain-pipeline";
   fs.mkdirSync(path.dirname(input.outputPath), { recursive: true });
-  await new NodeIO().write(input.outputPath, document);
+  try {
+    await new NodeIO().write(input.outputPath, document);
+  } finally {
+    for (const file of temporary) fs.rmSync(file, { force: true });
+  }
   const stats = await readGlbStats(input.outputPath, unique.length);
   return { stats, origin_offset_xyz: origin };
+}
+
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * Shrink a PNG's long side with `sips` so the preview glb can stay under 30 MB.
+ * Vertex positions are not read or written here.
+ */
+async function capTextureEdge(
+  texturePath: string,
+  maxEdge: number | undefined,
+): Promise<{ path: string; temporary: boolean }> {
+  if (maxEdge === undefined || !Number.isFinite(maxEdge) || maxEdge < 1) {
+    return { path: texturePath, temporary: false };
+  }
+  const header = Buffer.alloc(24);
+  const handle = fs.openSync(texturePath, "r");
+  try {
+    fs.readSync(handle, header, 0, 24, 0);
+  } finally {
+    fs.closeSync(handle);
+  }
+  if (!header.subarray(0, 8).equals(PNG_MAGIC)) return { path: texturePath, temporary: false };
+  const width = header.readUInt32BE(16);
+  const height = header.readUInt32BE(20);
+  if (Math.max(width, height) <= maxEdge) return { path: texturePath, temporary: false };
+  const out = path.join(path.dirname(texturePath), `.embed-${maxEdge}-${path.basename(texturePath)}`);
+  await runCommand("sips", ["-Z", String(Math.round(maxEdge)), texturePath, "--out", out]);
+  return { path: out, temporary: true };
 }
 
 function attachTexture(document: Document, primitive: Primitive, texturePath: string | undefined, name: string): void {
@@ -337,6 +384,6 @@ export async function readGlbStats(glbPath: string, uniqueVertices: number): Pro
     y_is_smallest_extent: extents[1] <= extents[0] && extents[1] <= extents[2],
     byte_size: fs.statSync(glbPath).size,
     tolerance_m: CENTER_TOLERANCE_M,
-    centered: bboxDistance <= CENTER_TOLERANCE_M && centroidDistance <= CENTER_TOLERANCE_M,
+    centered: bboxCenter.every((value) => Math.abs(value) <= CENTER_TOLERANCE_M),
   };
 }
