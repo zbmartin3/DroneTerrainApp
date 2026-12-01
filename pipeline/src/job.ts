@@ -14,7 +14,7 @@ import {
 import { nodeOdmContainerId, ensureNodeOdm } from "./lifecycle.ts";
 import { isJobMetadata, type JobMetadata, type JobPreset } from "./metadata.ts";
 import { NodeOdmClient, TASK_STATUS, type TaskInfo } from "./nodeodm.ts";
-import { JOBS_DIR, RUNTIME_DIR } from "./paths.ts";
+import { JOBS_DIR, RUNTIME_DIR, WORKSPACE_ROOT } from "./paths.ts";
 import { assertSubmittable, runPreflight } from "./preflight.ts";
 import { PRESETS, presetOptions } from "./presets.ts";
 import { ingestZeroCopy } from "./zero-copy.ts";
@@ -31,8 +31,10 @@ const TERMINAL = new Set<number>([TASK_STATUS.COMPLETED, TASK_STATUS.FAILED, TAS
 
 const TASK_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Fixture root. Cancel cleanup must not walk into this tree. */
-const FIXTURES_DIR = path.resolve("/Users/zmartin/Documents/DroneTerrainApp/fixtures");
+/** Fixture root under the configured workspace. Cancel cleanup must not walk into it. */
+function fixtureRoot(): string {
+  return path.resolve(WORKSPACE_ROOT, "fixtures");
+}
 
 export interface CancelResult {
   readonly uuid: string;
@@ -42,7 +44,7 @@ export interface CancelResult {
   readonly taskDirExisted: boolean;
 }
 
-export async function cancelJob(uuid: string): Promise<CancelResult> {
+export async function cancelJob(uuid: string, protectedDirs: readonly string[] = []): Promise<CancelResult> {
   assertTaskUuid(uuid);
   const client = new NodeOdmClient();
   const before = await client.taskInfo(uuid);
@@ -65,7 +67,7 @@ export async function cancelJob(uuid: string): Promise<CancelResult> {
     throw new JobError(`cancel of ${uuid} left status ${info.statusCode}`);
   }
   const markerPath = writeCanceledMarker(uuid, info.statusCode);
-  const removed = removeTaskProject(uuid);
+  const removed = removeTaskProject(uuid, protectedDirs);
   return {
     uuid,
     statusCode: info.statusCode,
@@ -98,7 +100,10 @@ function writeCanceledMarker(uuid: string, statusCode: number): string {
  * not opened. A real file whose realpath leaves the task directory, or lands
  * in fixtures/ or the job's source_dir, aborts the cleanup.
  */
-export function removeTaskProject(uuid: string): { path: string; existed: boolean } {
+export function removeTaskProject(
+  uuid: string,
+  protectedDirs: readonly string[] = [],
+): { path: string; existed: boolean } {
   assertTaskUuid(uuid);
   const runtimeRoot = path.resolve(RUNTIME_DIR);
   const target = path.resolve(runtimeRoot, uuid);
@@ -106,7 +111,7 @@ export function removeTaskProject(uuid: string): { path: string; existed: boolea
   if (path.relative(runtimeRoot, target) !== uuid) {
     throw new JobError(`refusing to remove ${target}: not a single directory under runtime`);
   }
-  const protectedRoots = sourceRoots(uuid);
+  const protectedRoots = sourceRoots(uuid, protectedDirs);
   for (const root of protectedRoots) {
     if (isInside(target, root) || isInside(root, target)) {
       throw new JobError(`refusing to remove ${target}: overlaps protected path ${root}`);
@@ -128,8 +133,8 @@ export function removeTaskProject(uuid: string): { path: string; existed: boolea
   return { path: target, existed: true };
 }
 
-function sourceRoots(uuid: string): string[] {
-  const roots = [FIXTURES_DIR];
+function sourceRoots(uuid: string, protectedDirs: readonly string[]): string[] {
+  const roots = [fixtureRoot(), ...protectedDirs.map((dir) => path.resolve(dir))];
   const metadataPath = path.join(JOBS_DIR, uuid, "metadata.json");
   if (!fs.existsSync(metadataPath)) return roots;
   try {
@@ -139,7 +144,7 @@ function sourceRoots(uuid: string): string[] {
       if (typeof source === "string" && source.length > 0) roots.push(path.resolve(source));
     }
   } catch {
-    roots.push(FIXTURES_DIR);
+    roots.push(fixtureRoot());
   }
   return roots;
 }

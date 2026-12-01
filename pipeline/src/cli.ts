@@ -4,7 +4,7 @@ import path from "node:path";
 import { runCommand, sleep } from "./command.ts";
 import { CancelRefusedError, PipelineError } from "./errors.ts";
 import { fingerprintDirectory, fingerprintDocument } from "./fingerprint.ts";
-import { cancelJob, runJob } from "./job.ts";
+import { cancelJob, removeTaskProject, runJob } from "./job.ts";
 import { downNodeOdm, ensureNodeOdm, nodeOdmContainerId, restartNodeOdm, stopNodeOdm } from "./lifecycle.ts";
 import type { JobPreset } from "./metadata.ts";
 import { NodeOdmClient, TASK_STATUS } from "./nodeodm.ts";
@@ -62,9 +62,9 @@ async function spike(args: readonly string[]): Promise<void> {
     }
     log(`images_count ${ingested.taskInfo.imagesCount}`);
     log(`task_status ${ingested.taskInfo.statusCode}`);
+    let status = ingested.taskInfo.statusCode;
     try {
       await client.cancelTask(ingested.uuid);
-      let status = ingested.taskInfo.statusCode;
       for (let attempt = 0; attempt < 30; attempt += 1) {
         status = (await client.taskInfo(ingested.uuid)).statusCode;
         if (status === TASK_STATUS.CANCELED || status === TASK_STATUS.FAILED) break;
@@ -73,6 +73,11 @@ async function spike(args: readonly string[]): Promise<void> {
       log(`cancel_status ${status}`);
     } catch (error) {
       log(`cancel_error ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const removed = removeTaskProject(ingested.uuid, [sourceDir]);
+    log(`task_dir_removed ${removed.path} existed=${removed.existed} remains=${fs.existsSync(removed.path)}`);
+    if (fs.existsSync(removed.path)) {
+      throw new PipelineError("zero_copy", `spike left task dir ${removed.path}`);
     }
     const after = fingerprintDirectory(sourceDir);
     const beforeDoc = fingerprintDocument(before);

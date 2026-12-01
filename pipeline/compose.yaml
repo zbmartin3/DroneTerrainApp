@@ -64,6 +64,8 @@ services:
     platform: linux/arm64
     restart: "no"
     privileged: false
+    # Docker's tini becomes PID 1 and reaps ODM children left by cancel.
+    init: true
     # /usr/bin/node is the image's node.sh (nvm). /var/www/tmp must live on
     # the /var/www/data bind so task commit can rename symlinks, not copy.
     entrypoint: ["/bin/bash", "-lc"]
