@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { runCommand, sleep } from "./command.ts";
+import { CommandError, runCommand, sleep, type CommandRunner } from "./command.ts";
 import {
   ComposeError,
   DockerContextError,
@@ -72,22 +72,34 @@ function clearOverride(): void {
   if (fs.existsSync(COMPOSE_OVERRIDE)) fs.unlinkSync(COMPOSE_OVERRIDE);
 }
 
-async function orbStatusText(): Promise<string> {
+/**
+ * `orb status` prints "Stopped" and exits 1 when OrbStack is stopped.
+ * A captured non-zero exit is status text. Only a missing or unexecutable
+ * `orb` binary (ENOENT, EACCES, or any other spawn failure) is an error.
+ */
+async function orbStatusText(run: CommandRunner): Promise<string> {
   try {
-    const result = await runCommand("orb", ["status"]);
+    const result = await run("orb", ["status"]);
     return `${result.stdout}\n${result.stderr}`;
   } catch (error) {
+    if (error instanceof CommandError && error.exitCode !== null) {
+      return `${error.stdout}\n${error.stderr}`;
+    }
     throw new OrbStackError("orb status failed", { cause: error });
   }
 }
 
-async function waitForSocket(timeoutMs: number): Promise<void> {
+async function waitForSocket(
+  timeoutMs: number,
+  run: CommandRunner,
+  socketExists: () => boolean,
+): Promise<void> {
   const started = Date.now();
   let last = "docker socket not ready";
   while (Date.now() - started < timeoutMs) {
-    if (fs.existsSync(DOCKER_SOCKET)) {
+    if (socketExists()) {
       try {
-        await runCommand("docker", ["info"]);
+        await run("docker", ["info"]);
         return;
       } catch (error) {
         last = error instanceof Error ? error.message : String(error);
@@ -102,18 +114,29 @@ async function waitForSocket(timeoutMs: number): Promise<void> {
   );
 }
 
+/** Stand-ins used by unit tests. Production omits this and calls the real commands. */
+export interface EnsureOrbStackControl {
+  readonly runCommand?: CommandRunner;
+  readonly socketExists?: () => boolean;
+}
+
 /** Start OrbStack if it is stopped. `orb start`, then `open -a OrbStack`. */
-export async function ensureOrbStack(timeoutMs = 120_000): Promise<void> {
-  const status = await orbStatusText();
+export async function ensureOrbStack(
+  timeoutMs = 120_000,
+  control: EnsureOrbStackControl = {},
+): Promise<void> {
+  const run = control.runCommand ?? runCommand;
+  const socketExists = control.socketExists ?? (() => fs.existsSync(DOCKER_SOCKET));
+  const status = await orbStatusText(run);
   if (!/Running/i.test(status)) {
     let started = false;
     try {
-      await runCommand("orb", ["start"]);
+      await run("orb", ["start"]);
       started = true;
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       try {
-        await runCommand("open", ["-a", "OrbStack"]);
+        await run("open", ["-a", "OrbStack"]);
         started = true;
       } catch (fallback) {
         const fallbackDetail = fallback instanceof Error ? fallback.message : String(fallback);
@@ -126,17 +149,17 @@ export async function ensureOrbStack(timeoutMs = 120_000): Promise<void> {
     if (!started) throw new OrbStackError("OrbStack did not start");
   }
   try {
-    await waitForSocket(timeoutMs);
+    await waitForSocket(timeoutMs, run, socketExists);
   } catch (error) {
     if (/Running/i.test(status)) throw error;
     try {
-      await runCommand("open", ["-a", "OrbStack"]);
+      await run("open", ["-a", "OrbStack"]);
     } catch (fallback) {
       throw new OrbStackError("OrbStack socket did not appear and open -a OrbStack failed", {
         cause: fallback,
       });
     }
-    await waitForSocket(timeoutMs);
+    await waitForSocket(timeoutMs, run, socketExists);
   }
 }
 
