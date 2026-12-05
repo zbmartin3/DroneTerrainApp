@@ -6,7 +6,9 @@ import { JOBS_DIR } from "../../pipeline/src/paths.ts";
 import type { PreflightReport } from "../../pipeline/src/preflight.ts";
 import { IPC } from "../shared/channels.ts";
 import type { AppSnapshot, JobSummary, PreflightView, SavedJob, ViewerJob } from "../shared/types.ts";
+import { ExportError, exportJobFiles } from "./export-job.ts";
 import { listSavedJobs, readSavedJob } from "./job-library.ts";
+import { workspaceRoot } from "./workspace.ts";
 import { validateChosenDirectory, validateIpc, type IpcDecision } from "./ipc-validate.ts";
 import { initialSnapshot, reduce, type MachineEvent } from "./job-machine.ts";
 import { orbStackInstalled, orbStackLooksRunning } from "./orbstack.ts";
@@ -55,6 +57,7 @@ export class AppController {
   constructor(
     private readonly emit: (snapshot: AppSnapshot) => void,
     private readonly pickDirectory: () => Promise<string | null>,
+    private readonly pickExportDirectory: () => Promise<string | null> = async () => null,
   ) {}
 
   getSnapshot(): AppSnapshot {
@@ -257,6 +260,29 @@ export class AppController {
     } catch (error) {
       console.error(error);
       return { ok: false, message: "That saved model could not be opened." };
+    }
+  }
+
+  async exportJob(payload: unknown): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+    const decision = validateIpc(IPC.exportJob, payload, this.snapshot);
+    if (!decision.ok) return decision;
+    if (decision.jobId === undefined) return { ok: false, message: "Choose a saved model." };
+    const destination = await this.pickExportDirectory();
+    if (destination === null) return { ok: true, message: "Export canceled." };
+    try {
+      readSavedJob(JOBS_DIR, decision.jobId);
+      const exported = await exportJobFiles({
+        jobsDir: JOBS_DIR,
+        workspaceRoot: workspaceRoot(),
+        jobId: decision.jobId,
+        destinationDir: destination,
+      });
+      const message = exported.orthomosaicPath === null ? "Copied the terrain model." : "Copied the terrain model and the orthomosaic.";
+      return { ok: true, message };
+    } catch (error) {
+      console.error(error);
+      if (error instanceof ExportError) return { ok: false, message: error.message };
+      return { ok: false, message: "The terrain model could not be exported." };
     }
   }
 

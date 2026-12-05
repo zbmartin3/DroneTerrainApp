@@ -23,6 +23,7 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
   const [measureCount, setMeasureCount] = useState(0);
   const [reading, setReading] = useState<Measurement | null>(null);
   const [elevationA, setElevationA] = useState<number | null>(null);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
   const sessionRef = useRef<TerrainSession | null>(null);
 
   useEffect(() => {
@@ -134,7 +135,25 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
         >
           {measuring ? "Stop measuring" : "Measure"}
         </button>
+        <button
+          type="button"
+          className="secondary"
+          data-testid="export-model"
+          onClick={() => {
+            setExportStatus(null);
+            void window.droneTerrain.exportJob(job.job_id).then((result) => {
+              setExportStatus(result.message);
+            });
+          }}
+        >
+          Export
+        </button>
         <p data-testid="measure-readout">{readout(measuring, measureCount, reading, elevationA)}</p>
+        {exportStatus ? (
+          <p data-testid="export-status" className={exportStatus.startsWith("Copied") ? "" : "reason"}>
+            {exportStatus}
+          </p>
+        ) : null}
       </div>
       <canvas ref={canvasRef} data-testid="terrain-canvas" />
       {status === "error" ? (

@@ -18,7 +18,7 @@ const BROWSE = new Set<AppSnapshot["phase"]>(["ready", "complete", "canceled", "
  */
 export function validateIpc(channel: unknown, payload: unknown, state: AppSnapshot): IpcDecision {
   if (typeof channel !== "string") return { ok: false, message: "Unknown request." };
-  if (channel === IPC.readJob) {
+  if (channel === IPC.readJob || channel === IPC.exportJob) {
     if (typeof payload !== "string" || !isJobId(payload)) {
       return { ok: false, message: "Choose a saved model." };
     }

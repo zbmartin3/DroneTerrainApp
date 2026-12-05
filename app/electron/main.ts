@@ -24,6 +24,16 @@ function broadcast(snapshot: AppSnapshot): void {
   }
 }
 
+async function pickExportDirectory(): Promise<string | null> {
+  const result = await dialog.showOpenDialog({
+    title: "Choose a folder for the terrain export",
+    buttonLabel: "Export here",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (result.canceled || result.filePaths.length === 0) return null;
+  return result.filePaths[0] ?? null;
+}
+
 async function pickDirectory(): Promise<string | null> {
   const result = await dialog.showOpenDialog({
     title: "Choose a folder of drone photos",
@@ -58,7 +68,7 @@ function createWindow(): BrowserWindow {
   return window;
 }
 
-const controller = new AppController(broadcast, pickDirectory);
+const controller = new AppController(broadcast, pickDirectory, pickExportDirectory);
 
 function assertTrusted(event: IpcMainInvokeEvent): void {
   const owner = BrowserWindow.fromWebContents(event.sender);
@@ -96,6 +106,7 @@ function registerIpc(): void {
   trustedHandle(IPC.retry, () => controller.retry());
   trustedHandle(IPC.listJobs, (payload) => controller.listJobs(payload));
   trustedHandle(IPC.readJob, (payload) => controller.readJob(payload));
+  trustedHandle(IPC.exportJob, (payload) => controller.exportJob(payload));
 }
 
 let shuttingDown = false;

@@ -8,6 +8,7 @@ export const IPC = {
   retry: "drone:retry",
   listJobs: "drone:list-jobs",
   readJob: "drone:read-job",
+  exportJob: "drone:export-job",
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
