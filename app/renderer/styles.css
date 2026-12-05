@@ -1,0 +1,197 @@
+:root {
+  color: #f3ecdf;
+  background: #1c1915;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 500px at 10% -10%, rgba(196, 122, 44, 0.18), transparent 55%),
+    #1c1915;
+}
+
+button, input { font: inherit; }
+
+button {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.7rem 1.1rem;
+  background: #e0a15a;
+  color: #23180f;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #4a433b;
+  color: #b3aa9e;
+  cursor: not-allowed;
+}
+
+button.secondary {
+  background: transparent;
+  color: #f3ecdf;
+  border: 1px solid #8c8174;
+}
+
+button.danger {
+  background: #c4543a;
+  color: #fff8f4;
+}
+
+h1, h2, p { margin: 0; }
+
+h1 { font-size: 1.7rem; letter-spacing: -0.03em; }
+
+h2 { font-size: 1.15rem; }
+
+.app {
+  min-height: 100vh;
+  padding: 1.5rem 1.6rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-end;
+}
+
+.eyebrow {
+  color: #e0a15a;
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.lede { color: #d9d0c3; max-width: 40rem; }
+
+.screen-center {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+
+.panel {
+  width: min(640px, 100%);
+  background: #2a241e;
+  border: 1px solid #4a4036;
+  border-radius: 18px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.card, .stage {
+  background: rgba(42, 36, 30, 0.92);
+  border: 1px solid #4a4036;
+  border-radius: 18px;
+  padding: 1rem 1.1rem 1.15rem;
+}
+
+.card { display: flex; flex-direction: column; gap: 0.85rem; }
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+
+.stat {
+  background: #1c1915;
+  border-radius: 12px;
+  padding: 0.55rem 0.7rem;
+}
+
+.stat span { display: block; color: #b3aa9e; font-size: 0.78rem; }
+
+.stat strong { font-size: 1.15rem; }
+
+.presets { display: flex; flex-direction: column; gap: 0.4rem; }
+
+.presets label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  background: #1c1915;
+  border-radius: 12px;
+  padding: 0.45rem 0.65rem;
+}
+
+.estimate, .reason, .warnings li, .path { color: #d9d0c3; }
+
+.reason { color: #f0b4a4; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.warnings {
+  max-height: 9rem;
+  overflow: auto;
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.86rem;
+}
+
+.plot svg {
+  width: 100%;
+  height: auto;
+  background: #141210;
+  border-radius: 14px;
+}
+
+.plot-box { fill: rgba(224, 161, 90, 0.08); stroke: #e0a15a; stroke-width: 2; }
+
+.plot-point { fill: #f3ecdf; stroke: #c47a2c; stroke-width: 2; }
+
+.plot figcaption { color: #b3aa9e; font-size: 0.82rem; margin-top: 0.4rem; }
+
+.bar {
+  height: 0.7rem;
+  background: #141210;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: #e0a15a;
+}
+
+.path, .summary dd { font-family: "SF Mono", ui-monospace, monospace; font-size: 0.82rem; word-break: break-all; }
+
+.summary { display: grid; gap: 0.65rem; margin: 0.4rem 0 0; }
+
+.summary div { display: grid; gap: 0.15rem; }
+
+.summary dt { color: #b3aa9e; font-size: 0.78rem; }
+
+.viewer {
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid #4a4036;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+}

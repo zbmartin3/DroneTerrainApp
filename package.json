@@ -2,19 +2,28 @@
   "name": "drone-terrain-app",
   "private": true,
   "version": "0.0.0",
-  "description": "Standalone macOS drone-to-3D terrain app. M0 empty shell.",
+  "description": "Standalone macOS drone-to-3D terrain app.",
   "workspaces": [
     "app",
     "pipeline"
   ],
   "scripts": {
-    "typecheck": "tsc -p app --noEmit && tsc -p pipeline --noEmit && tsc -p tests --noEmit",
-    "build": "tsc -p app --noEmit && tsc -p pipeline --noEmit && tsc -p tests --noEmit"
+    "dev": "tsx app/scripts/dev.ts",
+    "build": "npm run typecheck && tsx app/scripts/build.ts",
+    "test": "node --import tsx --test app/test/*.test.ts",
+    "e2e": "tsx app/scripts/build.ts && node --import tsx --test --test-timeout 900000 app/e2e/smoke.test.ts",
+    "typecheck": "tsc -p app --noEmit && tsc -p app/tsconfig.renderer.json --noEmit && tsc -p pipeline --noEmit && tsc -p tests --noEmit",
+    "test:harness": "node --test tests/*.test.mts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "typescript": "^7.0.2"
+    "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.65.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
   }
 }
