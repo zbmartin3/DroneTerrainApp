@@ -202,11 +202,11 @@ export class AppController {
       this.dispatch({ type: "completed", summary });
       return { ok: true };
     } catch (error) {
-      console.error(error);
       if (this.cancelRequested || isCanceledError(error)) {
         await this.finishCancel(activeJobId);
         return { ok: true };
       }
+      console.error(error);
       if (isContainerError(error)) {
         const restarted = await this.recover(sourceDir);
         this.dispatch({ type: "failed", error: containerRecoveredError(restarted) });

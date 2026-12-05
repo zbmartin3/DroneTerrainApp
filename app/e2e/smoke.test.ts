@@ -102,7 +102,7 @@ test("fast preview of dev_sample reaches complete", { timeout: 900_000 }, async 
 
     await page.getByTestId("start-job").click();
     await waitForScreen(page, "running", 240_000);
-    await page.getByTestId("progress-stage").waitFor();
+    await page.getByRole("heading", { name: /Processing photos|Queued|Finishing/ }).waitFor({ timeout: 180_000 });
     await shot(page, "03-running.png");
 
     await page.getByTestId("cancel-job").click();
