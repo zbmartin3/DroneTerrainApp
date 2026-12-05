@@ -46,7 +46,8 @@ try {
   const status = await page.getByTestId("terrain-viewer").getAttribute("data-viewer-status");
   const loadMs = await page.getByTestId("terrain-viewer").getAttribute("data-load-ms");
   const stallMs = await page.getByTestId("terrain-viewer").getAttribute("data-max-stall-ms");
-  const shot = path.join(evidenceDir, "slice1-fast-preview.png");
+  const tag = jobId.slice(0, 8);
+  const shot = path.join(evidenceDir, `${tag}-textured.png`);
   await page.screenshot({ path: shot });
   await page.evaluate(() => {
     const root = globalThis as unknown as {
@@ -68,7 +69,7 @@ try {
     };
     return root.document.querySelector("[data-testid=terrain-viewer]")?.getAttribute("data-exaggeration") === "3.0";
   });
-  await page.screenshot({ path: path.join(evidenceDir, "slice2-exaggeration.png") });
+  await page.screenshot({ path: path.join(evidenceDir, `${tag}-exaggeration.png`) });
   await page.getByTestId("wireframe-toggle").click();
   await page.waitForFunction(() => {
     const root = globalThis as unknown as {
@@ -76,7 +77,7 @@ try {
     };
     return root.document.querySelector("[data-testid=terrain-viewer]")?.getAttribute("data-wireframe") === "on";
   });
-  await page.screenshot({ path: path.join(evidenceDir, "slice2-wireframe.png") });
+  await page.screenshot({ path: path.join(evidenceDir, `${tag}-wireframe.png`) });
   await page.getByTestId("measure-toggle").click();
   const canvas = page.getByTestId("terrain-canvas");
   const box = await canvas.boundingBox();
@@ -86,7 +87,7 @@ try {
   }
   await page.waitForTimeout(300);
   const readout = await page.getByTestId("measure-readout").innerText();
-  await page.screenshot({ path: path.join(evidenceDir, "slice2-measure.png") });
+  await page.screenshot({ path: path.join(evidenceDir, `${tag}-measure.png`) });
   fs.appendFileSync(logPath, `probe status=${status} load-ms=${loadMs} stall-ms=${stallMs} readout=${readout}\n`);
   console.log(`probe status=${status} load-ms=${loadMs} stall-ms=${stallMs} readout=${readout}`);
 } finally {
