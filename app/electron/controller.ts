@@ -6,6 +6,7 @@ import { JOBS_DIR } from "../../pipeline/src/paths.ts";
 import type { PreflightReport } from "../../pipeline/src/preflight.ts";
 import { IPC } from "../shared/channels.ts";
 import type { AppSnapshot, JobSummary, PreflightView, SavedJob, ViewerJob } from "../shared/types.ts";
+import { readEngineStatus } from "./engine-status.ts";
 import { ExportError, exportJobFiles } from "./export-job.ts";
 import { listSavedJobs, readSavedJob } from "./job-library.ts";
 import { workspaceRoot } from "./workspace.ts";
@@ -261,6 +262,12 @@ export class AppController {
       console.error(error);
       return { ok: false, message: "That saved model could not be opened." };
     }
+  }
+
+  engineStatus(payload: unknown): { ok: true; label: string } | { ok: false; message: string } {
+    const decision = validateIpc(IPC.engineStatus, payload, this.snapshot);
+    if (!decision.ok) return decision;
+    return { ok: true, label: readEngineStatus().label };
   }
 
   async exportJob(payload: unknown): Promise<{ ok: true; message: string } | { ok: false; message: string }> {

@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,8 +12,17 @@ import { validateIpc } from "./ipc-validate.ts";
 import { isHeadless } from "./launch-mode.ts";
 import { registerTerrainProtocol, registerTerrainScheme } from "./terrain-protocol.ts";
 import { isTrustedRendererUrl } from "./trusted-sender.ts";
+import { appDataDir } from "./workspace.ts";
 
 registerTerrainScheme();
+
+const userData = appDataDir();
+fs.mkdirSync(userData, { recursive: true });
+app.setName("DroneTerrainApp");
+app.setPath("userData", userData);
+app.setPath("sessionData", path.join(userData, "session"));
+app.setPath("crashDumps", path.join(userData, "crashes"));
+app.setAppLogsPath(path.join(userData, "logs"));
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const preloadPath = path.resolve(currentDir, "../dist/preload.cjs");
@@ -107,6 +117,7 @@ function registerIpc(): void {
   trustedHandle(IPC.listJobs, (payload) => controller.listJobs(payload));
   trustedHandle(IPC.readJob, (payload) => controller.readJob(payload));
   trustedHandle(IPC.exportJob, (payload) => controller.exportJob(payload));
+  trustedHandle(IPC.engineStatus, (payload) => controller.engineStatus(payload));
 }
 
 let shuttingDown = false;
@@ -134,6 +145,7 @@ void app.whenReady().then(async () => {
   }
   registerTerrainProtocol(JOBS_DIR);
   registerIpc();
+  console.log(`m3-user-data ${app.getPath("userData")}`);
   const window = createWindow();
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl !== undefined && devUrl.length > 0) await window.loadURL(devUrl);

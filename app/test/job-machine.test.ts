@@ -83,6 +83,29 @@ test("retry and a missing OrbStack install return to a check", () => {
   assert.equal(reduce(failed, { type: "job_started" }), failed);
 });
 
+test("changing the preset keeps the chosen folder", () => {
+  const ready = readyToRun(true);
+  const next = reduce(ready, { type: "preset", preset: "high_detail" });
+  assert.equal(next.preset, "high_detail");
+  assert.equal(next.sourceDir, ready.sourceDir);
+  assert.equal(next.preflight?.source_dir, ready.preflight?.source_dir);
+  assert.equal(next.startEnabled, true);
+  assert.equal(next.phase, "ready");
+});
+
+test("a failure keeps the footprint so retry stays with the error", () => {
+  const ready = readyToRun(true);
+  const failed = reduce(ready, {
+    type: "failed",
+    error: { code: "container", title: "The processing engine stopped", detail: "Retry the job." },
+  });
+  assert.equal(failed.phase, "failed");
+  assert.equal(failed.retryEnabled, true);
+  assert.equal(failed.preflight?.image_count, 20);
+  assert.ok((failed.preflight?.footprint_points.length ?? 0) >= 2);
+  assert.equal(failed.error?.detail, "Retry the job.");
+});
+
 test("cancel is ignored when no job is running", () => {
   const ready = readyToRun(true);
   assert.equal(reduce(ready, { type: "cancel_requested" }), ready);

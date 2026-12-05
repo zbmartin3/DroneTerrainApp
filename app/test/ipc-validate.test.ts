@@ -52,6 +52,10 @@ test("saved models accept only a job id and only when browsing", () => {
   assert.equal(isJobId(id), true);
   assert.equal(validateIpc(IPC.listJobs, undefined, ready).ok, true);
   assert.equal(validateIpc(IPC.listJobs, id, ready).ok, false);
+  assert.equal(validateIpc(IPC.getState, undefined, ready).ok, true);
+  assert.equal(validateIpc(IPC.getState, { extra: true }, ready).ok, false);
+  assert.equal(validateIpc(IPC.engineStatus, undefined, ready).ok, true);
+  assert.equal(validateIpc(IPC.engineStatus, "start", ready).ok, false);
   const opened = validateIpc(IPC.readJob, id, ready);
   assert.equal(opened.ok, true);
   if (opened.ok) assert.equal(opened.jobId, id);

@@ -8,7 +8,15 @@ import { JOB_PRESETS, type AppSnapshot, type JobPreset } from "../shared/types.t
 export type IpcDecision = { ok: true; preset?: JobPreset; jobId?: string } | { ok: false; message: string };
 
 const PRESETS = new Set<string>(JOB_PRESETS);
-const NO_PAYLOAD = new Set<string>([IPC.getState, IPC.pickFolder, IPC.startJob, IPC.cancelJob, IPC.retry, IPC.listJobs]);
+const NO_PAYLOAD = new Set<string>([
+  IPC.getState,
+  IPC.pickFolder,
+  IPC.startJob,
+  IPC.cancelJob,
+  IPC.retry,
+  IPC.listJobs,
+  IPC.engineStatus,
+]);
 const BROWSE = new Set<AppSnapshot["phase"]>(["ready", "complete", "canceled", "failed"]);
 
 /**

@@ -114,4 +114,5 @@ export interface DroneTerrainApi {
   listJobs: () => Promise<{ ok: true; jobs: SavedJob[] } | { ok: false; message: string }>;
   readJob: (jobId: string) => Promise<{ ok: true; job: ViewerJob } | { ok: false; message: string }>;
   exportJob: (jobId: string) => Promise<{ ok: true; message: string } | { ok: false; message: string }>;
+  engineStatus: () => Promise<{ ok: true; label: string } | { ok: false; message: string }>;
 }

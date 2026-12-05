@@ -24,6 +24,7 @@ const api: DroneTerrainApi = {
     ipcRenderer.invoke(IPC.readJob, jobId) as Promise<{ ok: true; job: ViewerJob } | { ok: false; message: string }>,
   exportJob: (jobId: string) =>
     ipcRenderer.invoke(IPC.exportJob, jobId) as Promise<{ ok: true; message: string } | { ok: false; message: string }>,
+  engineStatus: () => ipcRenderer.invoke(IPC.engineStatus) as Promise<{ ok: true; label: string } | { ok: false; message: string }>,
 };
 
 contextBridge.exposeInMainWorld("droneTerrain", api);

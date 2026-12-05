@@ -104,6 +104,13 @@ function PreflightCard({ snapshot, onOpenViewer }: { snapshot: AppSnapshot; onOp
       <h2>Photos</h2>
       <p className="path">{snapshot.sourceDir ?? "No folder chosen yet."}</p>
       <PresetControl snapshot={snapshot} />
+      {snapshot.phase === "failed" && snapshot.error ? (
+        <>
+          <h2>{snapshot.error.title}</h2>
+          <p className="lede" data-testid="error-detail">{snapshot.error.detail}</p>
+        </>
+      ) : null}
+      <FolderActions snapshot={snapshot} />
       {report ? (
         <>
           <div className="stats">
@@ -138,7 +145,6 @@ function PreflightCard({ snapshot, onOpenViewer }: { snapshot: AppSnapshot; onOp
       ) : (
         <p className="lede">Choose the folder of drone photos. The files stay where they are.</p>
       )}
-      <FolderActions snapshot={snapshot} />
       {snapshot.phase === "ready" ? <SavedModels onOpen={onOpenViewer} /> : null}
     </section>
   );
@@ -194,6 +200,7 @@ function WorkScreen({ snapshot, onOpenViewer }: { snapshot: AppSnapshot; onOpenV
           </button>
           <SavedModels onOpen={onOpenViewer} />
         </div>
+        <PresetControl snapshot={snapshot} />
         <FolderActions snapshot={snapshot} />
       </section>
     );
@@ -219,6 +226,7 @@ export function App() {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [viewerJob, setViewerJob] = useState<ViewerJob | null>(null);
   const [viewerError, setViewerError] = useState<string | null>(null);
+  const [engineLabel, setEngineLabel] = useState<string | null>(null);
 
   useEffect(() => {
     const api = window.droneTerrain;
@@ -240,6 +248,23 @@ export function App() {
     if (snapshot?.phase === "running" || snapshot?.phase === "canceling") setViewerJob(null);
   }, [snapshot?.phase]);
 
+  useEffect(() => {
+    const phaseNow = snapshot?.phase;
+    if (phaseNow !== "ready" && phaseNow !== "failed" && phaseNow !== "complete" && phaseNow !== "canceled") return undefined;
+    let active = true;
+    const tick = (): void => {
+      void window.droneTerrain.engineStatus().then((result) => {
+        if (active && result.ok) setEngineLabel(result.label);
+      });
+    };
+    tick();
+    const timer = window.setInterval(tick, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [snapshot?.phase]);
+
   async function openViewer(jobId: string): Promise<void> {
     setViewerError(null);
     const result = await window.droneTerrain.readJob(jobId);
@@ -252,7 +277,11 @@ export function App() {
 
   const phase = snapshot?.phase ?? "checking_orbstack";
   const environment = phase === "checking_orbstack" || phase === "starting_orbstack" || phase === "starting_container";
-  const showPlot = snapshot?.preflight && snapshot.preflight.footprint_points.length > 0 && (phase === "ready" || phase === "canceled");
+  const showPlot =
+    snapshot?.preflight &&
+    snapshot.preflight.footprint_points.length > 0 &&
+    (phase === "ready" || phase === "canceled" || phase === "failed");
+  const failedWithPlot = phase === "failed" && snapshot?.preflight;
 
   return (
     <main className="app" data-screen={phase} data-testid="screen">
@@ -263,6 +292,9 @@ export function App() {
         </div>
         <p className="lede" data-testid="status-line">{snapshot?.statusLine ?? "Checking OrbStack…"}</p>
       </header>
+      {engineLabel ? (
+        <p className="lede" data-testid="engine-status">{engineLabel}</p>
+      ) : null}
       {viewerError ? (
         <p className="reason" data-testid="viewer-open-error">
           {viewerError}
@@ -290,7 +322,7 @@ export function App() {
           </section>
         </div>
       ) : null}
-      {snapshot && phase !== "ready" && phase !== "orbstack_missing" && !environment ? (
+      {snapshot && phase !== "ready" && phase !== "orbstack_missing" && !environment && !failedWithPlot ? (
         <div className="screen-center">
           <WorkScreen snapshot={snapshot} onOpenViewer={(jobId) => void openViewer(jobId)} />
         </div>

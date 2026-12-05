@@ -142,7 +142,7 @@ h2 { font-size: 1.15rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
 .warnings {
-  max-height: 9rem;
+  max-height: 6.5rem;
   overflow: auto;
   margin: 0;
   padding-left: 1.1rem;
