@@ -44,30 +44,32 @@ function PresetControl({ snapshot }: { snapshot: AppSnapshot }) {
   };
   return (
     <div className="presets">
-      <label>
-        <input
-          type="radio"
-          name="preset"
-          value="fast_preview"
-          data-testid="preset-fast_preview"
-          checked={snapshot.preset === "fast_preview"}
-          disabled={!snapshot.presetEnabled}
-          onChange={() => choose("fast_preview")}
-        />
-        Fast preview
-      </label>
-      <label>
-        <input
-          type="radio"
-          name="preset"
-          value="high_detail"
-          data-testid="preset-high_detail"
-          checked={snapshot.preset === "high_detail"}
-          disabled={!snapshot.presetEnabled}
-          onChange={() => choose("high_detail")}
-        />
-        High detail
-      </label>
+        <label>
+          <input
+            type="radio"
+            name="preset"
+            value="fast_preview"
+            data-testid="preset-fast_preview"
+            checked={snapshot.preset === "fast_preview"}
+            disabled={!snapshot.presetEnabled}
+            onClick={() => choose("fast_preview")}
+            onChange={() => choose("fast_preview")}
+          />
+          Fast preview
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="preset"
+            value="high_detail"
+            data-testid="preset-high_detail"
+            checked={snapshot.preset === "high_detail"}
+            disabled={!snapshot.presetEnabled}
+            onClick={() => choose("high_detail")}
+            onChange={() => choose("high_detail")}
+          />
+          High detail
+        </label>
       <p className="estimate" data-testid="time-estimate">
         {estimateLabel(snapshot.preset, count)}
       </p>
@@ -263,7 +265,11 @@ export function App() {
           </section>
         </div>
       ) : null}
-      {snapshot && phase !== "ready" && phase !== "orbstack_missing" && !environment ? <WorkScreen snapshot={snapshot} /> : null}
+      {snapshot && phase !== "ready" && phase !== "orbstack_missing" && !environment ? (
+        <div className="screen-center">
+          <WorkScreen snapshot={snapshot} />
+        </div>
+      ) : null}
     </main>
   );
 }

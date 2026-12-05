@@ -92,10 +92,13 @@ test("fast preview of dev_sample reaches complete", { timeout: 900_000 }, async 
     assert.equal(await page.getByTestId("valid-gps-count").innerText(), "20");
     assert.equal(await page.getByTestId("pass-flag").innerText(), "Pass");
     assert.ok((await page.locator("[data-testid=plot] circle").count()) >= 2);
-    await page.getByTestId("preset-high_detail").check();
-    await page.getByTestId("preset-fast_preview").check();
-    assert.match(await page.getByTestId("time-estimate").innerText(), /1 minute/);
     await shot(page, "02-picker-preflight.png");
+    await page.getByTestId("preset-high_detail").click();
+    await page.locator("[data-testid=preset-high_detail]:checked").waitFor({ timeout: 10_000 });
+    assert.match(await page.getByTestId("time-estimate").innerText(), /3 minutes/);
+    await page.getByTestId("preset-fast_preview").click();
+    await page.locator("[data-testid=preset-fast_preview]:checked").waitFor({ timeout: 10_000 });
+    assert.match(await page.getByTestId("time-estimate").innerText(), /1 minute/);
 
     await page.getByTestId("start-job").click();
     await waitForScreen(page, "running", 240_000);
