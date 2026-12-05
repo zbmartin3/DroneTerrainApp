@@ -57,6 +57,28 @@ export interface JobSummary {
   preset: JobPreset;
 }
 
+export interface SavedJob {
+  job_id: string;
+  preset: JobPreset;
+  gsd_cm: number;
+  processing_seconds: number;
+  byte_size: number;
+  has_orthomosaic: boolean;
+  modified_ms: number;
+}
+
+export interface ViewerJob {
+  job_id: string;
+  preset: JobPreset;
+  crs: string;
+  origin_offset_xyz: [number, number, number];
+  bounds_meters: BoundsMeters;
+  gsd_cm: number;
+  processing_seconds: number;
+  byte_size: number;
+  has_orthomosaic: boolean;
+}
+
 export interface PlainError {
   code: string;
   title: string;
@@ -89,4 +111,6 @@ export interface DroneTerrainApi {
   startJob: () => Promise<{ ok: true } | { ok: false; message: string }>;
   cancelJob: () => Promise<{ ok: true } | { ok: false; message: string }>;
   retry: () => Promise<{ ok: true } | { ok: false; message: string }>;
+  listJobs: () => Promise<{ ok: true; jobs: SavedJob[] } | { ok: false; message: string }>;
+  readJob: (jobId: string) => Promise<{ ok: true; job: ViewerJob } | { ok: false; message: string }>;
 }

@@ -5,6 +5,7 @@ import test from "node:test";
 import { reduce } from "../electron/job-machine.ts";
 import { validateChosenDirectory, validateIpc } from "../electron/ipc-validate.ts";
 import { IPC } from "../shared/channels.ts";
+import { isJobId } from "../shared/job-id.ts";
 import { workspaceRoot } from "../electron/workspace.ts";
 import { readyToRun } from "./support.ts";
 
@@ -43,6 +44,22 @@ test("a running job rejects a folder change, a preset change, and a second start
   assert.equal(validateIpc(IPC.startJob, undefined, running).ok, false);
   assert.equal(validateIpc(IPC.cancelJob, undefined, running).ok, true);
   assert.equal(validateIpc(IPC.cancelJob, undefined, readyToRun(true)).ok, false);
+});
+
+test("saved models accept only a job id and only when browsing", () => {
+  const ready = readyToRun(true);
+  const id = "161249e0-cc11-40b9-9541-13a1976becec";
+  assert.equal(isJobId(id), true);
+  assert.equal(validateIpc(IPC.listJobs, undefined, ready).ok, true);
+  assert.equal(validateIpc(IPC.listJobs, id, ready).ok, false);
+  const opened = validateIpc(IPC.readJob, id, ready);
+  assert.equal(opened.ok, true);
+  if (opened.ok) assert.equal(opened.jobId, id);
+  assert.equal(validateIpc(IPC.readJob, "../jobs", ready).ok, false);
+  assert.equal(validateIpc(IPC.readJob, { jobId: id }, ready).ok, false);
+  const running = reduce(ready, { type: "job_started" });
+  assert.equal(validateIpc(IPC.listJobs, undefined, running).ok, false);
+  assert.equal(validateIpc(IPC.readJob, id, running).ok, false);
 });
 
 test("unknown channels are rejected", () => {

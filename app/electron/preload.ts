@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import { IPC } from "../shared/channels.ts";
-import type { AppSnapshot, DroneTerrainApi, JobPreset } from "../shared/types.ts";
+import type { AppSnapshot, DroneTerrainApi, JobPreset, SavedJob, ViewerJob } from "../shared/types.ts";
 
 const api: DroneTerrainApi = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<AppSnapshot>,
@@ -19,6 +19,9 @@ const api: DroneTerrainApi = {
   startJob: () => ipcRenderer.invoke(IPC.startJob),
   cancelJob: () => ipcRenderer.invoke(IPC.cancelJob),
   retry: () => ipcRenderer.invoke(IPC.retry),
+  listJobs: () => ipcRenderer.invoke(IPC.listJobs) as Promise<{ ok: true; jobs: SavedJob[] } | { ok: false; message: string }>,
+  readJob: (jobId: string) =>
+    ipcRenderer.invoke(IPC.readJob, jobId) as Promise<{ ok: true; job: ViewerJob } | { ok: false; message: string }>,
 };
 
 contextBridge.exposeInMainWorld("droneTerrain", api);

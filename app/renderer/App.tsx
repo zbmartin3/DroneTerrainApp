@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 
 import { estimateLabel } from "../shared/estimate.ts";
-import type { AppSnapshot, BoundsMeters, JobPreset } from "../shared/types.ts";
+import type { AppSnapshot, BoundsMeters, JobPreset, ViewerJob } from "../shared/types.ts";
+import { SavedModels } from "./SavedModels";
+import { TerrainViewer } from "./viewer/TerrainViewer";
 import { FootprintPlot } from "./plot";
 
 function formatBounds(bounds: BoundsMeters): string {
@@ -95,7 +97,7 @@ function FolderActions({ snapshot }: { snapshot: AppSnapshot }) {
   );
 }
 
-function PreflightCard({ snapshot }: { snapshot: AppSnapshot }) {
+function PreflightCard({ snapshot, onOpenViewer }: { snapshot: AppSnapshot; onOpenViewer: (jobId: string) => void }) {
   const report = snapshot.preflight;
   return (
     <section className="card">
@@ -137,11 +139,12 @@ function PreflightCard({ snapshot }: { snapshot: AppSnapshot }) {
         <p className="lede">Choose the folder of drone photos. The files stay where they are.</p>
       )}
       <FolderActions snapshot={snapshot} />
+      {snapshot.phase === "ready" ? <SavedModels onOpen={onOpenViewer} /> : null}
     </section>
   );
 }
 
-function WorkScreen({ snapshot }: { snapshot: AppSnapshot }) {
+function WorkScreen({ snapshot, onOpenViewer }: { snapshot: AppSnapshot; onOpenViewer: (jobId: string) => void }) {
   if (snapshot.phase === "failed" && snapshot.error) {
     return (
       <section className="panel">
@@ -183,12 +186,13 @@ function WorkScreen({ snapshot }: { snapshot: AppSnapshot }) {
             <dd data-testid="summary-seconds">{summary.processing_seconds.toFixed(1)} s</dd>
           </div>
         </dl>
-        <div className="viewer" data-testid="viewer-stub">
-          <h2>Open in viewer</h2>
-          <p className="lede">The 3D viewer is not in this version yet.</p>
-          <button type="button" data-testid="open-viewer" disabled>
+        <div className="viewer">
+          <h2>3D viewer</h2>
+          <p className="lede">Look at the textured model. The gold marker points north.</p>
+          <button type="button" data-testid="open-viewer" onClick={() => onOpenViewer(summary.job_id)}>
             Open in viewer
           </button>
+          <SavedModels onOpen={onOpenViewer} />
         </div>
         <FolderActions snapshot={snapshot} />
       </section>
@@ -213,6 +217,8 @@ function WorkScreen({ snapshot }: { snapshot: AppSnapshot }) {
 
 export function App() {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [viewerJob, setViewerJob] = useState<ViewerJob | null>(null);
+  const [viewerError, setViewerError] = useState<string | null>(null);
 
   useEffect(() => {
     const api = window.droneTerrain;
@@ -230,6 +236,20 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (snapshot?.phase === "running" || snapshot?.phase === "canceling") setViewerJob(null);
+  }, [snapshot?.phase]);
+
+  async function openViewer(jobId: string): Promise<void> {
+    setViewerError(null);
+    const result = await window.droneTerrain.readJob(jobId);
+    if (!result.ok) {
+      setViewerError(result.message);
+      return;
+    }
+    setViewerJob(result.job);
+  }
+
   const phase = snapshot?.phase ?? "checking_orbstack";
   const environment = phase === "checking_orbstack" || phase === "starting_orbstack" || phase === "starting_container";
   const showPlot = snapshot?.preflight && snapshot.preflight.footprint_points.length > 0 && (phase === "ready" || phase === "canceled");
@@ -243,6 +263,11 @@ export function App() {
         </div>
         <p className="lede" data-testid="status-line">{snapshot?.statusLine ?? "Checking OrbStack…"}</p>
       </header>
+      {viewerError ? (
+        <p className="reason" data-testid="viewer-open-error">
+          {viewerError}
+        </p>
+      ) : null}
       {snapshot === null || environment ? (
         <div className="screen-center">
           <EnvironmentScreen snapshot={snapshot ?? fallbackChecking()} />
@@ -255,7 +280,7 @@ export function App() {
       ) : null}
       {snapshot && (phase === "ready" || (phase === "failed" && snapshot.preflight)) ? (
         <div className="layout">
-          <PreflightCard snapshot={snapshot} />
+          <PreflightCard snapshot={snapshot} onOpenViewer={(jobId) => void openViewer(jobId)} />
           <section className="stage">
             {showPlot && snapshot.preflight ? (
               <FootprintPlot points={snapshot.preflight.footprint_points} box={snapshot.preflight.bounding_box_wgs84} />
@@ -267,9 +292,10 @@ export function App() {
       ) : null}
       {snapshot && phase !== "ready" && phase !== "orbstack_missing" && !environment ? (
         <div className="screen-center">
-          <WorkScreen snapshot={snapshot} />
+          <WorkScreen snapshot={snapshot} onOpenViewer={(jobId) => void openViewer(jobId)} />
         </div>
       ) : null}
+      {viewerJob ? <TerrainViewer job={viewerJob} onClose={() => setViewerJob(null)} /> : null}
     </main>
   );
 }

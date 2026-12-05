@@ -5,7 +5,8 @@ import { cancelJob, ensureNodeOdm, ensureOrbStack, inspectFolder, runJob } from 
 import { JOBS_DIR } from "../../pipeline/src/paths.ts";
 import type { PreflightReport } from "../../pipeline/src/preflight.ts";
 import { IPC } from "../shared/channels.ts";
-import type { AppSnapshot, JobSummary, PreflightView } from "../shared/types.ts";
+import type { AppSnapshot, JobSummary, PreflightView, SavedJob, ViewerJob } from "../shared/types.ts";
+import { listSavedJobs, readSavedJob } from "./job-library.ts";
 import { validateChosenDirectory, validateIpc, type IpcDecision } from "./ipc-validate.ts";
 import { initialSnapshot, reduce, type MachineEvent } from "./job-machine.ts";
 import { orbStackInstalled, orbStackLooksRunning } from "./orbstack.ts";
@@ -79,6 +80,10 @@ export class AppController {
 
   async boot(): Promise<void> {
     if (this.jobActive) return;
+    if (process.env.DRONE_TERRAIN_VIEWER_ONLY === "1") {
+      this.dispatch({ type: "environment_ready" });
+      return;
+    }
     this.dispatch({ type: "boot" });
     if (!orbStackInstalled()) {
       this.dispatch({ type: "orbstack_missing" });
@@ -230,6 +235,29 @@ export class AppController {
       this.cancelPromise = cancelJob(jobId).then(() => undefined);
     }
     return { ok: true };
+  }
+
+  listJobs(payload: unknown): { ok: true; jobs: SavedJob[] } | { ok: false; message: string } {
+    const decision = validateIpc(IPC.listJobs, payload, this.snapshot);
+    if (!decision.ok) return decision;
+    try {
+      return { ok: true, jobs: listSavedJobs(JOBS_DIR) };
+    } catch (error) {
+      console.error(error);
+      return { ok: false, message: "The saved models could not be read." };
+    }
+  }
+
+  readJob(payload: unknown): { ok: true; job: ViewerJob } | { ok: false; message: string } {
+    const decision = validateIpc(IPC.readJob, payload, this.snapshot);
+    if (!decision.ok) return decision;
+    if (decision.jobId === undefined) return { ok: false, message: "Choose a saved model." };
+    try {
+      return { ok: true, job: readSavedJob(JOBS_DIR, decision.jobId) };
+    } catch (error) {
+      console.error(error);
+      return { ok: false, message: "That saved model could not be opened." };
+    }
   }
 
   async retry(): Promise<CommandResult> {

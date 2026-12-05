@@ -1,12 +1,18 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { downNodeOdm } from "../../pipeline/src/index.ts";
+import { JOBS_DIR } from "../../pipeline/src/paths.ts";
 import { IPC } from "../shared/channels.ts";
 import type { AppSnapshot } from "../shared/types.ts";
 import { AppController } from "./controller.ts";
+import { validateIpc } from "./ipc-validate.ts";
 import { isHeadless } from "./launch-mode.ts";
+import { registerTerrainProtocol, registerTerrainScheme } from "./terrain-protocol.ts";
+import { isTrustedRendererUrl } from "./trusted-sender.ts";
+
+registerTerrainScheme();
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const preloadPath = path.resolve(currentDir, "../dist/preload.cjs");
@@ -54,13 +60,42 @@ function createWindow(): BrowserWindow {
 
 const controller = new AppController(broadcast, pickDirectory);
 
+function assertTrusted(event: IpcMainInvokeEvent): void {
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  if (owner === null) {
+    console.error("m3-rejected-sender no-window");
+    throw new Error("Rejected a request from an unknown window.");
+  }
+  const frame = event.senderFrame;
+  if (frame !== null && frame !== event.sender.mainFrame) {
+    console.error(`m3-rejected-sender subframe ${frame.url}`);
+    throw new Error("Rejected a request from an unknown window.");
+  }
+  const url = frame !== null && frame.url.length > 0 ? frame.url : event.sender.getURL();
+  if (!isTrustedRendererUrl(url, process.env.VITE_DEV_SERVER_URL)) {
+    console.error(`m3-rejected-sender ${url}`);
+    throw new Error("Rejected a request from an unknown window.");
+  }
+}
+
+function trustedHandle(channel: string, run: (payload: unknown) => unknown): void {
+  ipcMain.handle(channel, (event, payload: unknown) => {
+    assertTrusted(event);
+    const decision = validateIpc(channel, payload, controller.getSnapshot());
+    if (!decision.ok) throw new Error(decision.message);
+    return run(payload);
+  });
+}
+
 function registerIpc(): void {
-  ipcMain.handle(IPC.getState, () => controller.getSnapshot());
-  ipcMain.handle(IPC.pickFolder, () => controller.pickFolder());
-  ipcMain.handle(IPC.setPreset, (_event, payload: unknown) => controller.setPreset(payload));
-  ipcMain.handle(IPC.startJob, () => controller.startJob());
-  ipcMain.handle(IPC.cancelJob, () => controller.cancel());
-  ipcMain.handle(IPC.retry, () => controller.retry());
+  trustedHandle(IPC.getState, () => controller.getSnapshot());
+  trustedHandle(IPC.pickFolder, () => controller.pickFolder());
+  trustedHandle(IPC.setPreset, (payload) => controller.setPreset(payload));
+  trustedHandle(IPC.startJob, () => controller.startJob());
+  trustedHandle(IPC.cancelJob, () => controller.cancel());
+  trustedHandle(IPC.retry, () => controller.retry());
+  trustedHandle(IPC.listJobs, (payload) => controller.listJobs(payload));
+  trustedHandle(IPC.readJob, (payload) => controller.readJob(payload));
 }
 
 let shuttingDown = false;
@@ -69,6 +104,10 @@ app.on("before-quit", (event) => {
   if (shuttingDown) return;
   event.preventDefault();
   shuttingDown = true;
+  if (process.env.DRONE_TERRAIN_VIEWER_ONLY === "1") {
+    app.exit(0);
+    return;
+  }
   void downNodeOdm()
     .catch((error: unknown) => {
       console.error(error);
@@ -82,6 +121,7 @@ void app.whenReady().then(async () => {
   if (isHeadless() && process.platform === "darwin" && app.dock) {
     app.dock.hide();
   }
+  registerTerrainProtocol(JOBS_DIR);
   registerIpc();
   const window = createWindow();
   const devUrl = process.env.VITE_DEV_SERVER_URL;

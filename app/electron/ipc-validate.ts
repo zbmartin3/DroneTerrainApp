@@ -2,12 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { IPC } from "../shared/channels.ts";
+import { isJobId } from "../shared/job-id.ts";
 import { JOB_PRESETS, type AppSnapshot, type JobPreset } from "../shared/types.ts";
 
-export type IpcDecision = { ok: true; preset?: JobPreset } | { ok: false; message: string };
+export type IpcDecision = { ok: true; preset?: JobPreset; jobId?: string } | { ok: false; message: string };
 
 const PRESETS = new Set<string>(JOB_PRESETS);
-const NO_PAYLOAD = new Set<string>([IPC.getState, IPC.pickFolder, IPC.startJob, IPC.cancelJob, IPC.retry]);
+const NO_PAYLOAD = new Set<string>([IPC.getState, IPC.pickFolder, IPC.startJob, IPC.cancelJob, IPC.retry, IPC.listJobs]);
+const BROWSE = new Set<AppSnapshot["phase"]>(["ready", "complete", "canceled", "failed"]);
 
 /**
  * Renderer messages cannot supply a folder path. The native dialog is the only
@@ -16,6 +18,18 @@ const NO_PAYLOAD = new Set<string>([IPC.getState, IPC.pickFolder, IPC.startJob, 
  */
 export function validateIpc(channel: unknown, payload: unknown, state: AppSnapshot): IpcDecision {
   if (typeof channel !== "string") return { ok: false, message: "Unknown request." };
+  if (channel === IPC.readJob) {
+    if (typeof payload !== "string" || !isJobId(payload)) {
+      return { ok: false, message: "Choose a saved model." };
+    }
+    if (!BROWSE.has(state.phase)) {
+      return { ok: false, message: "Saved models cannot be opened while a job is running." };
+    }
+    return { ok: true, jobId: payload };
+  }
+  if (channel === IPC.listJobs && !BROWSE.has(state.phase)) {
+    return { ok: false, message: "Saved models cannot be opened while a job is running." };
+  }
   if (channel === IPC.setPreset) {
     if (typeof payload !== "string" || !PRESETS.has(payload)) {
       return { ok: false, message: "Choose fast preview or high detail." };
