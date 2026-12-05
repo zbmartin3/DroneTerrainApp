@@ -2,9 +2,9 @@
   "name": "@drone-terrain/app",
   "version": "0.0.0",
   "private": true,
-  "description": "Electron main, preload, and React renderer. M0 placeholder shell.",
+  "description": "Electron main, preload, and React renderer.",
   "type": "module",
-  "main": "./electron/main.ts",
+  "main": "./electron/bootstrap.cjs",
   "dependencies": {
     "electron": "^45.5.0",
     "react": "^19.3.1",
