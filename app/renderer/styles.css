@@ -235,6 +235,27 @@ h2 { font-size: 1.15rem; }
 
 .north-note { margin-left: auto; color: #e0a15a; }
 
+.viewer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem 1rem;
+  align-items: center;
+  padding: 0.45rem 0.9rem 0.6rem;
+  background: #241f1a;
+  border-bottom: 1px solid #4a4036;
+}
+
+.exaggeration {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  color: #d9d0c3;
+}
+
+.exaggeration input { width: 9rem; }
+
+.viewer-tools button.secondary { padding: 0.4rem 0.8rem; }
+
 .viewer-screen canvas {
   flex: 1;
   width: 100%;

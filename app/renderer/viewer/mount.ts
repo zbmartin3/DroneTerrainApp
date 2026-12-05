@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 import { cameraFit, frameBox, type RobustExtent } from "../../shared/frame.ts";
+import { measurePoints, type Measurement } from "../../shared/measure.ts";
 import type { BoundsMeters } from "../../shared/types.ts";
 import { streamModel } from "./download.ts";
 import type { MeshPayload, WorkerOutbound } from "./protocol.ts";
@@ -12,14 +13,22 @@ export interface TerrainReady {
   readonly vertices: number;
 }
 
+export interface MeasureUpdate {
+  readonly count: number;
+  readonly reading: Measurement | null;
+  readonly elevationA: number | null;
+}
+
 export interface TerrainMount {
   readonly canvas: HTMLCanvasElement;
   readonly url: string;
   readonly bounds: BoundsMeters;
+  readonly origin: readonly [number, number, number];
   readonly onProgress: (label: string) => void;
   readonly onReady: (info: TerrainReady) => void;
   readonly onError: (message: string) => void;
   readonly onStall: (maxStallMs: number) => void;
+  readonly onMeasurement: (update: MeasureUpdate) => void;
 }
 
 /**
@@ -52,6 +61,24 @@ export class TerrainSession {
   private north: THREE.Object3D | null = null;
   private readonly stallTimer: number;
   private readonly resizeObserver: ResizeObserver;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly picks: THREE.Vector3[] = [];
+  private readonly pickMarkers: THREE.Mesh[] = [];
+  private picking = false;
+  private wireframe = false;
+  private markerRadius = 0.8;
+  private pointerDown: { x: number; y: number } | null = null;
+  private readonly onPointerDown = (event: PointerEvent): void => {
+    this.pointerDown = { x: event.clientX, y: event.clientY };
+  };
+  private readonly onPointerUp = (event: PointerEvent): void => {
+    if (!this.picking || this.pointerDown === null) return;
+    const dx = event.clientX - this.pointerDown.x;
+    const dy = event.clientY - this.pointerDown.y;
+    this.pointerDown = null;
+    if (dx * dx + dy * dy > 16) return;
+    this.pick(event);
+  };
 
   constructor(private readonly options: TerrainMount) {
     const canvas = options.canvas;
@@ -79,6 +106,8 @@ export class TerrainSession {
     this.controls.target.set(0, 0, 0);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
+    canvas.addEventListener("pointerdown", this.onPointerDown);
+    canvas.addEventListener("pointerup", this.onPointerUp);
     this.resize();
     this.stallTimer = window.setInterval(() => this.sampleStall(), 100);
     this.renderer.setAnimationLoop(() => this.frame());
@@ -95,6 +124,9 @@ export class TerrainSession {
     if (this.disposed) return;
     this.disposed = true;
     this.abort.abort();
+    this.options.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.options.canvas.removeEventListener("pointerup", this.onPointerUp);
+    this.clearPicks();
     this.worker.postMessage({ type: "cancel" });
     this.worker.terminate();
     window.clearInterval(this.stallTimer);
@@ -199,7 +231,107 @@ export class TerrainSession {
     this.controls.target.set(fit.target[0], fit.target[1], fit.target[2]);
     this.controls.update();
     this.placeNorth(box);
+    const span = Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2], 1);
+    this.markerRadius = Math.max(span * 0.008, 0.35);
     this.framed = true;
+  }
+
+  setExaggeration(value: number): void {
+    if (!Number.isFinite(value)) return;
+    const next = Math.min(4, Math.max(1, value));
+    this.content.scale.set(1, next, 1);
+    this.content.updateMatrixWorld(true);
+  }
+
+  setWireframe(enabled: boolean): void {
+    this.wireframe = enabled;
+    for (const material of this.materials.values()) this.applyWireframe(material);
+  }
+
+  private applyWireframe(material: THREE.MeshStandardMaterial): void {
+    const baseMap = material.userData.baseMap;
+    const map = baseMap instanceof THREE.Texture ? baseMap : null;
+    material.wireframe = this.wireframe;
+    material.map = this.wireframe ? null : map;
+    material.color.set(this.wireframe ? 0xe7d7c2 : 0xffffff);
+    material.needsUpdate = true;
+  }
+
+  setPicking(enabled: boolean): void {
+    this.picking = enabled;
+    if (!enabled) this.clearPicks();
+  }
+
+  private pick(event: PointerEvent): void {
+    const canvas = this.options.canvas;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    this.raycaster.setFromCamera(
+      new THREE.Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+      ),
+      this.camera,
+    );
+    const hits = this.raycaster.intersectObjects(this.content.children, false);
+    const hit = hits.find((item) => item.object.name === "terrain-chunk");
+    if (!hit) return;
+    if (this.picks.length >= 2) this.clearPicks();
+    const local = this.content.worldToLocal(hit.point.clone());
+    this.picks.push(local);
+    this.addPickMarker(local);
+    this.emitMeasurement();
+  }
+
+  private addPickMarker(local: THREE.Vector3): void {
+    const marker = new THREE.Mesh(
+      new THREE.SphereGeometry(this.markerRadius, 14, 10),
+      new THREE.MeshStandardMaterial({
+        color: this.picks.length === 1 ? 0x8ec8ff : 0xffd27a,
+        roughness: 0.4,
+        metalness: 0,
+      }),
+    );
+    marker.name = "pick-marker";
+    marker.position.copy(local);
+    this.content.add(marker);
+    this.pickMarkers.push(marker);
+  }
+
+  private emitMeasurement(): void {
+    const origin = this.options.origin;
+    const first = this.picks[0];
+    if (!first) {
+      this.options.onMeasurement({ count: 0, reading: null, elevationA: null });
+      return;
+    }
+    const elevationA = origin[2] + first.y;
+    const second = this.picks[1];
+    if (!second) {
+      this.options.onMeasurement({ count: 1, reading: null, elevationA });
+      return;
+    }
+    this.options.onMeasurement({
+      count: 2,
+      elevationA,
+      reading: measurePoints(
+        { x: first.x, y: first.y, z: first.z },
+        { x: second.x, y: second.y, z: second.z },
+        origin,
+      ),
+    });
+  }
+
+  private clearPicks(): void {
+    for (const marker of this.pickMarkers) {
+      marker.geometry.dispose();
+      const material = marker.material;
+      if (!Array.isArray(material)) material.dispose();
+      this.content.remove(marker);
+    }
+    this.pickMarkers.length = 0;
+    this.picks.length = 0;
+    if (!this.disposed) this.options.onMeasurement({ count: 0, reading: null, elevationA: null });
   }
 
   private removeNorth(): void {
@@ -247,12 +379,14 @@ export class TerrainSession {
       this.textures.add(map);
     }
     const material = new THREE.MeshStandardMaterial({
-      map,
-      color: map ? 0xffffff : 0xc4b29a,
+      map: this.wireframe ? null : map,
+      color: this.wireframe ? 0xe7d7c2 : map ? 0xffffff : 0xc4b29a,
       roughness: 1,
       metalness: 0,
       side: THREE.DoubleSide,
+      wireframe: this.wireframe,
     });
+    material.userData.baseMap = map;
     this.materials.set(imageIndex, material);
     return material;
   }

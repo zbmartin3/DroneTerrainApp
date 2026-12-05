@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import { terrainModelUrl } from "../../shared/job-id.ts";
+import type { Measurement } from "../../shared/measure.ts";
 import type { ViewerJob } from "../../shared/types.ts";
-import { TerrainSession } from "./mount.ts";
+import { TerrainSession, type MeasureUpdate } from "./mount.ts";
 
 interface TerrainViewerProps {
   job: ViewerJob;
@@ -16,6 +17,13 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
   const [error, setError] = useState<string | null>(null);
   const [stallMs, setStallMs] = useState(0);
   const [loadMs, setLoadMs] = useState(0);
+  const [exaggeration, setExaggeration] = useState(1);
+  const [wireframe, setWireframe] = useState(false);
+  const [measuring, setMeasuring] = useState(false);
+  const [measureCount, setMeasureCount] = useState(0);
+  const [reading, setReading] = useState<Measurement | null>(null);
+  const [elevationA, setElevationA] = useState<number | null>(null);
+  const sessionRef = useRef<TerrainSession | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -24,6 +32,7 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
       canvas,
       url: terrainModelUrl(job.job_id),
       bounds: job.bounds_meters,
+      origin: job.origin_offset_xyz,
       onProgress: (next) => setLabel(next),
       onReady: (info) => {
         setStatus("ready");
@@ -37,8 +46,22 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
         setLabel("The model did not open");
       },
       onStall: (ms) => setStallMs(ms),
+      onMeasurement: (update: MeasureUpdate) => {
+        setMeasureCount(update.count);
+        setReading(update.reading);
+        setElevationA(update.elevationA);
+      },
     });
-    return () => session.dispose();
+    sessionRef.current = session;
+    session.setExaggeration(exaggeration);
+    session.setWireframe(wireframe);
+    return () => {
+      session.dispose();
+      sessionRef.current = null;
+    };
+    // The slider state is applied through the handlers below. Reloading on
+    // those changes would parse the model again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job]);
 
   return (
@@ -50,6 +73,8 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
       data-job-id={job.job_id}
       data-load-ms={Math.round(loadMs)}
       data-max-stall-ms={Math.round(stallMs)}
+      data-exaggeration={exaggeration.toFixed(1)}
+      data-wireframe={wireframe ? "on" : "off"}
     >
       <div className="viewer-bar">
         <button type="button" data-testid="close-viewer" onClick={onClose}>
@@ -57,8 +82,59 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
         </button>
         <p data-testid="viewer-progress">{label}</p>
         <p className="north-note" data-testid="north-note">
-          The gold marker points north. Up is up.
+          The gold arrow points north. Up is up.
         </p>
+      </div>
+      <div className="viewer-tools">
+        <label className="exaggeration">
+          Exaggeration
+          <input
+            type="range"
+            min={1}
+            max={4}
+            step={0.1}
+            value={exaggeration}
+            data-testid="exaggeration"
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              setExaggeration(next);
+              sessionRef.current?.setExaggeration(next);
+            }}
+          />
+          <span data-testid="exaggeration-value">{exaggeration.toFixed(1)}×</span>
+        </label>
+        <button
+          type="button"
+          className="secondary"
+          data-testid="wireframe-toggle"
+          aria-pressed={wireframe}
+          onClick={() => {
+            const next = !wireframe;
+            setWireframe(next);
+            sessionRef.current?.setWireframe(next);
+          }}
+        >
+          {wireframe ? "Hide wireframe" : "Wireframe"}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          data-testid="measure-toggle"
+          aria-pressed={measuring}
+          onClick={() => {
+            const next = !measuring;
+            setMeasuring(next);
+            sessionRef.current?.setPicking(next);
+            if (!next) {
+              setMeasureCount(0);
+              setReading(null);
+              setElevationA(null);
+            }
+          }}
+        >
+          {measuring ? "Stop measuring" : "Measure"}
+        </button>
+        <p data-testid="measure-readout">{readout(measuring, measureCount, reading, elevationA)}</p>
       </div>
       <canvas ref={canvasRef} data-testid="terrain-canvas" />
       {status === "error" ? (
@@ -68,4 +144,17 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
       ) : null}
     </section>
   );
+}
+
+function meters(value: number): string {
+  return `${value.toFixed(2)} m`;
+}
+
+function readout(measuring: boolean, count: number, reading: Measurement | null, elevationA: number | null): string {
+  if (!measuring) return "Distances stay in true meters.";
+  if (count === 0) return "Click two points on the terrain.";
+  if (count === 1 || reading === null) {
+    return elevationA === null ? "Click the second point." : `Point A ${meters(elevationA)}. Click the second point.`;
+  }
+  return `3D ${meters(reading.distance3d)} · Horizontal ${meters(reading.horizontal)} · Elevation change ${meters(reading.elevationDelta)} · A ${meters(reading.elevationA)} · B ${meters(reading.elevationB)}`;
 }

@@ -48,8 +48,47 @@ try {
   const stallMs = await page.getByTestId("terrain-viewer").getAttribute("data-max-stall-ms");
   const shot = path.join(evidenceDir, "slice1-fast-preview.png");
   await page.screenshot({ path: shot });
-  fs.appendFileSync(logPath, `probe status=${status} load-ms=${loadMs} stall-ms=${stallMs} shot=${shot}\n`);
-  console.log(`probe status=${status} load-ms=${loadMs} stall-ms=${stallMs}`);
+  await page.evaluate(() => {
+    const root = globalThis as unknown as {
+      document: { querySelector: (selector: string) => { value: string; dispatchEvent: (event: unknown) => void } | null };
+      Event: new (type: string, init: { bubbles: boolean }) => unknown;
+      HTMLInputElement: { prototype: object };
+      Object: { getOwnPropertyDescriptor: (target: object, key: string) => { set?: (this: object, value: string) => void } | undefined };
+    };
+    const input = root.document.querySelector("[data-testid=exaggeration]");
+    if (!input) return;
+    const setter = root.Object.getOwnPropertyDescriptor(root.HTMLInputElement.prototype, "value")?.set;
+    setter?.call(input, "3");
+    input.dispatchEvent(new root.Event("input", { bubbles: true }));
+    input.dispatchEvent(new root.Event("change", { bubbles: true }));
+  });
+  await page.waitForFunction(() => {
+    const root = globalThis as unknown as {
+      document: { querySelector: (selector: string) => { getAttribute: (name: string) => string | null } | null };
+    };
+    return root.document.querySelector("[data-testid=terrain-viewer]")?.getAttribute("data-exaggeration") === "3.0";
+  });
+  await page.screenshot({ path: path.join(evidenceDir, "slice2-exaggeration.png") });
+  await page.getByTestId("wireframe-toggle").click();
+  await page.waitForFunction(() => {
+    const root = globalThis as unknown as {
+      document: { querySelector: (selector: string) => { getAttribute: (name: string) => string | null } | null };
+    };
+    return root.document.querySelector("[data-testid=terrain-viewer]")?.getAttribute("data-wireframe") === "on";
+  });
+  await page.screenshot({ path: path.join(evidenceDir, "slice2-wireframe.png") });
+  await page.getByTestId("measure-toggle").click();
+  const canvas = page.getByTestId("terrain-canvas");
+  const box = await canvas.boundingBox();
+  if (box) {
+    await canvas.click({ position: { x: box.width * 0.42, y: box.height * 0.58 } });
+    await canvas.click({ position: { x: box.width * 0.66, y: box.height * 0.5 } });
+  }
+  await page.waitForTimeout(300);
+  const readout = await page.getByTestId("measure-readout").innerText();
+  await page.screenshot({ path: path.join(evidenceDir, "slice2-measure.png") });
+  fs.appendFileSync(logPath, `probe status=${status} load-ms=${loadMs} stall-ms=${stallMs} readout=${readout}\n`);
+  console.log(`probe status=${status} load-ms=${loadMs} stall-ms=${stallMs} readout=${readout}`);
 } finally {
   await app.close();
 }
