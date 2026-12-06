@@ -49,14 +49,27 @@ export function resolveTerrainModel(jobsDir: string, requestUrl: string): Resolv
   if (parts.length !== 2 || parts[1] !== "model.glb") return { ok: false, status: 404 };
   const jobId = parts[0] ?? "";
   if (!isJobId(jobId)) return { ok: false, status: 404 };
-  const file = path.join(jobsDir, jobId, "model.glb");
-  let listed: fs.Stats;
+  const jobFolder = path.join(jobsDir, jobId);
+  const file = path.join(jobFolder, "model.glb");
+  let jobsReal: string;
+  let jobReal: string;
+  let fileReal: string;
   try {
-    listed = fs.lstatSync(file);
+    jobsReal = fs.realpathSync(jobsDir);
+    jobReal = fs.realpathSync(jobFolder);
+    fileReal = fs.realpathSync(file);
   } catch {
     return { ok: false, status: 404 };
   }
-  if (!listed.isFile() && !listed.isSymbolicLink()) return { ok: false, status: 404 };
-  if (!realInside(file, path.join(jobsDir, jobId))) return { ok: false, status: 404 };
-  return { ok: true, file: fs.realpathSync(file) };
+  let listed: fs.Stats;
+  try {
+    listed = fs.statSync(fileReal);
+  } catch {
+    return { ok: false, status: 404 };
+  }
+  if (!listed.isFile()) return { ok: false, status: 404 };
+  if (!realInside(jobReal, jobsReal) || !realInside(fileReal, jobsReal) || !realInside(fileReal, jobReal)) {
+    return { ok: false, status: 404 };
+  }
+  return { ok: true, file: fileReal };
 }

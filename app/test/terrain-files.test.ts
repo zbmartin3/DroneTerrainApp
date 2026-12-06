@@ -46,3 +46,20 @@ test("traversal, the wrong file, and a symlink out of the job are rejected", () 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a job folder symlinked outside runtime/jobs is rejected", () => {
+  const root = tempRoot();
+  try {
+    const jobs = path.join(root, "runtime", "jobs");
+    const outside = path.join(root, "outside-job");
+    fs.mkdirSync(jobs, { recursive: true });
+    fs.mkdirSync(outside, { recursive: true });
+    fs.writeFileSync(path.join(outside, "model.glb"), "secret");
+    fs.symlinkSync(outside, path.join(jobs, id));
+    const resolved = resolveTerrainModel(jobs, `terrain://jobs/${id}/model.glb`);
+    assert.equal(resolved.ok, false);
+    if (!resolved.ok) assert.equal(resolved.status, 404);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
