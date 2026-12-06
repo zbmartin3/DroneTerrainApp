@@ -10,3 +10,8 @@ export function workspaceRoot(): string {
   }
   return PIPELINE_WORKSPACE_ROOT;
 }
+
+/** Chromium profile for this app. It stays under the workspace, not ~/Library. */
+export function appDataDir(root = workspaceRoot()): string {
+  return path.join(root, "runtime", "app-data");
+}

@@ -117,7 +117,7 @@ test("fast preview of dev_sample reaches complete", { timeout: 900_000 }, async 
     assert.match(await page.getByTestId("summary-gsd").innerText(), /cm/);
     assert.match(await page.getByTestId("summary-seconds").innerText(), /s/);
     assert.match(await page.getByTestId("summary-bounds").innerText(), /X /);
-    assert.equal(await page.getByTestId("open-viewer").isDisabled(), true);
+    assert.equal(await page.getByTestId("open-viewer").isDisabled(), false);
     await shot(page, "06-complete.png");
     logLine(`complete ${modelPath}`);
   } finally {
