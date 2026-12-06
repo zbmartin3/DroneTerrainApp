@@ -8,6 +8,11 @@ import { JOBS_DIR } from "../../pipeline/src/paths.ts";
 import { IPC } from "../shared/channels.ts";
 import type { AppSnapshot } from "../shared/types.ts";
 import { AppController } from "./controller.ts";
+import {
+  EXPORT_OVERWRITE_BUTTONS,
+  EXPORT_OVERWRITE_CANCEL_INDEX,
+  exportOverwriteConfirmed,
+} from "./export-job.ts";
 import { validateIpc } from "./ipc-validate.ts";
 import { isHeadless } from "./launch-mode.ts";
 import { registerTerrainProtocol, registerTerrainScheme } from "./terrain-protocol.ts";
@@ -44,6 +49,21 @@ async function pickExportDirectory(): Promise<string | null> {
   return result.filePaths[0] ?? null;
 }
 
+async function confirmOverwrite(): Promise<boolean> {
+  if (isHeadless()) return false;
+  const result = await dialog.showMessageBox({
+    type: "warning",
+    buttons: [...EXPORT_OVERWRITE_BUTTONS],
+    defaultId: EXPORT_OVERWRITE_CANCEL_INDEX,
+    cancelId: EXPORT_OVERWRITE_CANCEL_INDEX,
+    title: "Replace existing files?",
+    message: "This folder already has a terrain model or an orthomosaic.",
+    detail: "Cancel leaves those files as they are.",
+    noLink: true,
+  });
+  return exportOverwriteConfirmed(result.response);
+}
+
 async function pickDirectory(): Promise<string | null> {
   const result = await dialog.showOpenDialog({
     title: "Choose a folder of drone photos",
@@ -78,7 +98,7 @@ function createWindow(): BrowserWindow {
   return window;
 }
 
-const controller = new AppController(broadcast, pickDirectory, pickExportDirectory);
+const controller = new AppController(broadcast, pickDirectory, pickExportDirectory, confirmOverwrite);
 
 function assertTrusted(event: IpcMainInvokeEvent): void {
   const owner = BrowserWindow.fromWebContents(event.sender);

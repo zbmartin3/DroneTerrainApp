@@ -7,7 +7,7 @@ import type { PreflightReport } from "../../pipeline/src/preflight.ts";
 import { IPC } from "../shared/channels.ts";
 import type { AppSnapshot, JobSummary, PreflightView, SavedJob, ViewerJob } from "../shared/types.ts";
 import { readEngineStatus } from "./engine-status.ts";
-import { ExportError, exportJobFiles } from "./export-job.ts";
+import { ExportConfirmError, ExportError, exportJobFiles } from "./export-job.ts";
 import { listSavedJobs, readSavedJob } from "./job-library.ts";
 import { workspaceRoot } from "./workspace.ts";
 import { validateChosenDirectory, validateIpc, type IpcDecision } from "./ipc-validate.ts";
@@ -59,6 +59,7 @@ export class AppController {
     private readonly emit: (snapshot: AppSnapshot) => void,
     private readonly pickDirectory: () => Promise<string | null>,
     private readonly pickExportDirectory: () => Promise<string | null> = async () => null,
+    private readonly confirmOverwrite: () => Promise<boolean> = async () => false,
   ) {}
 
   getSnapshot(): AppSnapshot {
@@ -276,21 +277,40 @@ export class AppController {
     if (decision.jobId === undefined) return { ok: false, message: "Choose a saved model." };
     const destination = await this.pickExportDirectory();
     if (destination === null) return { ok: true, message: "Export canceled." };
+    const request = {
+      jobsDir: JOBS_DIR,
+      workspaceRoot: workspaceRoot(),
+      jobId: decision.jobId,
+      destinationDir: destination,
+    };
     try {
       readSavedJob(JOBS_DIR, decision.jobId);
-      const exported = await exportJobFiles({
-        jobsDir: JOBS_DIR,
-        workspaceRoot: workspaceRoot(),
-        jobId: decision.jobId,
-        destinationDir: destination,
-      });
-      const message = exported.orthomosaicPath === null ? "Copied the terrain model." : "Copied the terrain model and the orthomosaic.";
-      return { ok: true, message };
+      return await this.copyExport(request, false);
     } catch (error) {
+      if (error instanceof ExportConfirmError) {
+        const confirmed = await this.confirmOverwrite();
+        if (!confirmed) return { ok: true, message: "Export canceled." };
+        try {
+          return await this.copyExport(request, true);
+        } catch (confirmedError) {
+          console.error(confirmedError);
+          if (confirmedError instanceof ExportError) return { ok: false, message: confirmedError.message };
+          return { ok: false, message: "The terrain model could not be exported." };
+        }
+      }
       console.error(error);
       if (error instanceof ExportError) return { ok: false, message: error.message };
       return { ok: false, message: "The terrain model could not be exported." };
     }
+  }
+
+  private async copyExport(
+    request: { jobsDir: string; workspaceRoot: string; jobId: string; destinationDir: string },
+    overwrite: boolean,
+  ): Promise<{ ok: true; message: string }> {
+    const exported = await exportJobFiles({ ...request, overwrite });
+    const message = exported.orthomosaicPath === null ? "Copied the terrain model." : "Copied the terrain model and the orthomosaic.";
+    return { ok: true, message };
   }
 
   async retry(): Promise<CommandResult> {
