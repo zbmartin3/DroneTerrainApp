@@ -1,15 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { isAppPageUrl } from "./app-files.ts";
+
 /**
  * Renderer IPC is accepted only from this app's own window.
- * file: the exact built renderer index. http: the Vite dev server on localhost.
+ * app: the packaged and built page. file: the exact built renderer index.
+ * http: the Vite dev server on localhost.
  */
 export function isTrustedRendererUrl(
   url: string,
   devServerUrl: string | undefined,
   rendererIndexPath: string,
 ): boolean {
+  if (isAppPageUrl(url)) return true;
   let parsed: URL;
   try {
     parsed = new URL(url);

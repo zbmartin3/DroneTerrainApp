@@ -204,3 +204,35 @@ test("an existing model is kept until replace is confirmed, and cancel leaves it
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a destination symlink is replaced and its target is not written", async () => {
+  const root = tempRoot();
+  try {
+    const jobs = path.join(root, "runtime", "jobs");
+    const dest = path.join(root, "exports");
+    fs.mkdirSync(dest, { recursive: true });
+    writeNamedJob(jobs, id, "fresh-model", "fresh-ortho");
+    const modelTarget = path.join(dest, "kept-model.bin");
+    const orthoTarget = path.join(dest, "kept-ortho.bin");
+    fs.writeFileSync(modelTarget, "do-not-touch-model");
+    fs.writeFileSync(orthoTarget, "do-not-touch-ortho");
+    fs.symlinkSync(modelTarget, path.join(dest, "model.glb"));
+    fs.symlinkSync(orthoTarget, path.join(dest, "orthomosaic.tif"));
+    const exported = await exportJobFiles({
+      jobsDir: jobs,
+      workspaceRoot: root,
+      jobId: id,
+      destinationDir: dest,
+      overwrite: true,
+    });
+    assert.equal(fs.readFileSync(modelTarget).toString(), "do-not-touch-model");
+    assert.equal(fs.readFileSync(orthoTarget).toString(), "do-not-touch-ortho");
+    assert.equal(fs.lstatSync(exported.modelPath).isSymbolicLink(), false);
+    assert.equal(fs.lstatSync(path.join(dest, "orthomosaic.tif")).isSymbolicLink(), false);
+    assert.equal(fs.readFileSync(exported.modelPath).toString(), "fresh-model");
+    assert.equal(exported.orthomosaicPath !== null && fs.readFileSync(exported.orthomosaicPath).toString(), "fresh-ortho");
+    assert.equal(fs.readdirSync(dest).some((name) => name.endsWith(".partial")), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { exportStatusTone } from "../../shared/export-status.ts";
 import { terrainModelUrl } from "../../shared/job-id.ts";
 import type { Measurement } from "../../shared/measure.ts";
 import type { ViewerJob } from "../../shared/types.ts";
@@ -40,6 +41,7 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
         setLoadMs(info.loadMs);
         setStallMs(info.maxStallMs);
         setLabel("Model ready");
+        void window.droneTerrain.logViewerMemory(job.preset).catch(() => undefined);
       },
       onError: (message) => {
         setStatus("error");
@@ -148,14 +150,16 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
         >
           Export
         </button>
-        <p data-testid="measure-readout">{readout(measuring, measureCount, reading, elevationA)}</p>
-        {exportStatus ? (
-          <p data-testid="export-status" className={exportStatus.startsWith("Copied") ? "" : "reason"}>
-            {exportStatus}
-          </p>
-        ) : null}
+        <p className="viewer-readout" data-testid="measure-readout">
+          {readout(measuring, measureCount, reading, elevationA)}
+        </p>
+        <p className={`viewer-readout ${exportClass(exportStatus)}`} data-testid="export-status" data-tone={exportStatus ? exportStatusTone(exportStatus) : "neutral"}>
+          {exportStatus ?? "\u00a0"}
+        </p>
       </div>
-      <canvas ref={canvasRef} data-testid="terrain-canvas" />
+      <div className="viewer-stage">
+        <canvas ref={canvasRef} data-testid="terrain-canvas" />
+      </div>
       {status === "error" ? (
         <p className="viewer-error" data-testid="viewer-error">
           {error}
@@ -163,6 +167,14 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
       ) : null}
     </section>
   );
+}
+
+function exportClass(message: string | null): string {
+  if (message === null) return "note";
+  const tone = exportStatusTone(message);
+  if (tone === "error") return "reason";
+  if (tone === "neutral") return "note";
+  return "";
 }
 
 function meters(value: number): string {

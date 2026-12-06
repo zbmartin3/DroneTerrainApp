@@ -139,6 +139,8 @@ h2 { font-size: 1.15rem; }
 
 .reason { color: #f0b4a4; }
 
+.note { color: #d9d0c3; }
+
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
 .warnings {
@@ -172,8 +174,30 @@ h2 { font-size: 1.15rem; }
 .bar span {
   display: block;
   height: 100%;
+  width: 0;
   background: #e0a15a;
 }
+
+.bar span[data-bucket="5"] { width: 5%; }
+.bar span[data-bucket="10"] { width: 10%; }
+.bar span[data-bucket="15"] { width: 15%; }
+.bar span[data-bucket="20"] { width: 20%; }
+.bar span[data-bucket="25"] { width: 25%; }
+.bar span[data-bucket="30"] { width: 30%; }
+.bar span[data-bucket="35"] { width: 35%; }
+.bar span[data-bucket="40"] { width: 40%; }
+.bar span[data-bucket="45"] { width: 45%; }
+.bar span[data-bucket="50"] { width: 50%; }
+.bar span[data-bucket="55"] { width: 55%; }
+.bar span[data-bucket="60"] { width: 60%; }
+.bar span[data-bucket="65"] { width: 65%; }
+.bar span[data-bucket="70"] { width: 70%; }
+.bar span[data-bucket="75"] { width: 75%; }
+.bar span[data-bucket="80"] { width: 80%; }
+.bar span[data-bucket="85"] { width: 85%; }
+.bar span[data-bucket="90"] { width: 90%; }
+.bar span[data-bucket="95"] { width: 95%; }
+.bar span[data-bucket="100"] { width: 100%; }
 
 .path, .summary dd { font-family: "SF Mono", ui-monospace, monospace; font-size: 0.82rem; word-break: break-all; }
 
@@ -205,8 +229,20 @@ h2 { font-size: 1.15rem; }
   gap: 0.35rem;
 }
 
+.saved-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.saved-summary {
+  margin: 0;
+  color: #d9d0c3;
+  font-size: 0.86rem;
+}
+
 .saved-list button {
-  width: 100%;
   text-align: left;
   border-radius: 12px;
   background: #1c1915;
@@ -236,14 +272,33 @@ h2 { font-size: 1.15rem; }
 .north-note { margin-left: auto; color: #e0a15a; }
 
 .viewer-tools {
+  flex: 0 0 7.4rem;
+  height: 7.4rem;
+  max-height: 7.4rem;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.7rem 1rem;
+  gap: 0.45rem 0.8rem;
   align-items: center;
-  padding: 0.45rem 0.9rem 0.6rem;
+  align-content: center;
+  padding: 0.35rem 0.9rem;
+  overflow: hidden;
   background: #241f1a;
   border-bottom: 1px solid #4a4036;
 }
+
+.viewer-readout {
+  flex: 1 0 100%;
+  margin: 0;
+  min-height: 1.2rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #d9d0c3;
+}
+
+.viewer-readout.reason { color: #f0b4a4; }
+
+.viewer-readout.note { color: #d9d0c3; }
 
 .exaggeration {
   display: flex;
@@ -256,10 +311,17 @@ h2 { font-size: 1.15rem; }
 
 .viewer-tools button.secondary { padding: 0.4rem 0.8rem; }
 
-.viewer-screen canvas {
-  flex: 1;
-  width: 100%;
+.viewer-stage {
+  position: relative;
+  flex: 1 1 auto;
   min-height: 0;
+}
+
+.viewer-screen canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
 }
 

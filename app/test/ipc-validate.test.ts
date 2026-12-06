@@ -68,6 +68,14 @@ test("saved models accept only a job id and only when browsing", () => {
   const running = reduce(ready, { type: "job_started" });
   assert.equal(validateIpc(IPC.listJobs, undefined, running).ok, false);
   assert.equal(validateIpc(IPC.readJob, id, running).ok, false);
+  const deleted = validateIpc(IPC.deleteJob, id, ready);
+  assert.equal(deleted.ok, true);
+  if (deleted.ok) assert.equal(deleted.jobId, id);
+  assert.equal(validateIpc(IPC.deleteJob, id, running).ok, false);
+  assert.equal(validateIpc(IPC.logMemory, "high_detail", ready).ok, true);
+  assert.equal(validateIpc(IPC.logMemory, "fast_preview", ready).ok, true);
+  assert.equal(validateIpc(IPC.logMemory, "ultra", ready).ok, false);
+  assert.equal(validateIpc(IPC.logMemory, "high_detail", running).ok, false);
 });
 
 test("unknown channels are rejected", () => {

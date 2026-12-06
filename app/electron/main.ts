@@ -1,23 +1,28 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type MessageBoxOptions, type OpenDialogOptions } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { downNodeOdm } from "../../pipeline/src/index.ts";
-import { JOBS_DIR } from "../../pipeline/src/paths.ts";
 import { IPC } from "../shared/channels.ts";
 import type { AppSnapshot } from "../shared/types.ts";
+import { APP_PAGE_URL } from "./app-files.ts";
+import { registerAppProtocol } from "./app-protocol.ts";
+import { confirmTarget } from "./confirm-dialog.ts";
 import { AppController } from "./controller.ts";
 import {
   EXPORT_OVERWRITE_BUTTONS,
   EXPORT_OVERWRITE_CANCEL_INDEX,
   exportOverwriteConfirmed,
 } from "./export-job.ts";
+import { installFileLoadGuard } from "./file-guard.ts";
 import { validateIpc } from "./ipc-validate.ts";
+import { DELETE_JOB_BUTTONS, DELETE_JOB_CANCEL_INDEX, deleteJobConfirmed } from "./job-library.ts";
 import { isHeadless } from "./launch-mode.ts";
+import { memoryLogLine, type ProcessMemory } from "./process-memory.ts";
 import { registerTerrainProtocol, registerTerrainScheme } from "./terrain-protocol.ts";
 import { isTrustedRendererUrl } from "./trusted-sender.ts";
-import { appDataDir } from "./workspace.ts";
+import { appDataDir, jobsDir, workspaceRoot } from "./workspace.ts";
 
 registerTerrainScheme();
 
@@ -39,8 +44,24 @@ function broadcast(snapshot: AppSnapshot): void {
   }
 }
 
+function parentWindow(): BrowserWindow | null {
+  return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
+}
+
+async function showOpen(options: OpenDialogOptions): Promise<{ canceled: boolean; filePaths: string[] }> {
+  const target = confirmTarget(parentWindow());
+  if (target.kind === "window") return dialog.showOpenDialog(target.parent, options);
+  return dialog.showOpenDialog(options);
+}
+
+async function showConfirm(options: MessageBoxOptions): Promise<number> {
+  const target = confirmTarget(parentWindow());
+  const result = target.kind === "window" ? await dialog.showMessageBox(target.parent, options) : await dialog.showMessageBox(options);
+  return result.response;
+}
+
 async function pickExportDirectory(): Promise<string | null> {
-  const result = await dialog.showOpenDialog({
+  const result = await showOpen({
     title: "Choose a folder for the terrain export",
     buttonLabel: "Export here",
     properties: ["openDirectory", "createDirectory"],
@@ -51,7 +72,7 @@ async function pickExportDirectory(): Promise<string | null> {
 
 async function confirmOverwrite(): Promise<boolean> {
   if (isHeadless()) return false;
-  const result = await dialog.showMessageBox({
+  const response = await showConfirm({
     type: "warning",
     buttons: [...EXPORT_OVERWRITE_BUTTONS],
     defaultId: EXPORT_OVERWRITE_CANCEL_INDEX,
@@ -61,11 +82,26 @@ async function confirmOverwrite(): Promise<boolean> {
     detail: "Cancel leaves those files as they are.",
     noLink: true,
   });
-  return exportOverwriteConfirmed(result.response);
+  return exportOverwriteConfirmed(response);
+}
+
+async function confirmDelete(): Promise<boolean> {
+  if (isHeadless()) return false;
+  const response = await showConfirm({
+    type: "warning",
+    buttons: [...DELETE_JOB_BUTTONS],
+    defaultId: DELETE_JOB_CANCEL_INDEX,
+    cancelId: DELETE_JOB_CANCEL_INDEX,
+    title: "Delete this saved model?",
+    message: "Delete this saved terrain model?",
+    detail: "Cancel keeps the model. Delete removes only this job folder.",
+    noLink: true,
+  });
+  return deleteJobConfirmed(response);
 }
 
 async function pickDirectory(): Promise<string | null> {
-  const result = await dialog.showOpenDialog({
+  const result = await showOpen({
     title: "Choose a folder of drone photos",
     properties: ["openDirectory"],
   });
@@ -92,13 +128,19 @@ function createWindow(): BrowserWindow {
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event, url) => {
+    const devUrl = process.env.VITE_DEV_SERVER_URL;
+    if (devUrl !== undefined && devUrl.length > 0 && url.startsWith(devUrl)) return;
+    if (url === APP_PAGE_URL) return;
+    event.preventDefault();
+  });
   window.webContents.on("did-fail-load", (_event, code, description) => {
     console.error(`m2-load-failed ${code} ${description}`);
   });
   return window;
 }
 
-const controller = new AppController(broadcast, pickDirectory, pickExportDirectory, confirmOverwrite);
+const controller = new AppController(broadcast, pickDirectory, pickExportDirectory, confirmOverwrite, confirmDelete);
 
 function assertTrusted(event: IpcMainInvokeEvent): void {
   const owner = BrowserWindow.fromWebContents(event.sender);
@@ -136,8 +178,19 @@ function registerIpc(): void {
   trustedHandle(IPC.retry, () => controller.retry());
   trustedHandle(IPC.listJobs, (payload) => controller.listJobs(payload));
   trustedHandle(IPC.readJob, (payload) => controller.readJob(payload));
+  trustedHandle(IPC.deleteJob, (payload) => controller.deleteJob(payload));
   trustedHandle(IPC.exportJob, (payload) => controller.exportJob(payload));
   trustedHandle(IPC.engineStatus, (payload) => controller.engineStatus(payload));
+  trustedHandle(IPC.logMemory, (payload) => {
+    if (payload === "high_detail") {
+      const metrics: ProcessMemory[] = app.getAppMetrics().map((metric) => ({
+        type: metric.type,
+        workingSetKb: metric.memory.workingSetSize,
+      }));
+      console.log(memoryLogLine("high_detail", metrics));
+    }
+    return { ok: true as const };
+  });
 }
 
 let shuttingDown = false;
@@ -163,13 +216,16 @@ void app.whenReady().then(async () => {
   if (isHeadless() && process.platform === "darwin" && app.dock) {
     app.dock.hide();
   }
-  registerTerrainProtocol(JOBS_DIR);
+  registerTerrainProtocol(jobsDir());
+  registerAppProtocol(path.dirname(rendererIndex));
+  installFileLoadGuard(path.dirname(rendererIndex));
   registerIpc();
   console.log(`m3-user-data ${app.getPath("userData")}`);
+  console.log(`m4-workspace ${workspaceRoot()}`);
   const window = createWindow();
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl !== undefined && devUrl.length > 0) await window.loadURL(devUrl);
-  else await window.loadFile(rendererIndex);
+  else await window.loadURL(APP_PAGE_URL);
   console.log("m2-window-loaded");
   void controller.boot();
   app.on("activate", () => {
@@ -177,7 +233,7 @@ void app.whenReady().then(async () => {
       const next = createWindow();
       const url = process.env.VITE_DEV_SERVER_URL;
       if (url !== undefined && url.length > 0) void next.loadURL(url);
-      else void next.loadFile(rendererIndex);
+      else void next.loadURL(APP_PAGE_URL);
     }
   });
 });

@@ -3,7 +3,25 @@ import path from "node:path";
 
 import { validateJobMetadata } from "../../pipeline/src/metadata.ts";
 import { isJobId } from "../shared/job-id.ts";
-import type { SavedJob, ViewerJob } from "../shared/types.ts";
+import { SAVED_JOB_STATUSES, type SavedJob, type SavedJobStatus, type ViewerJob } from "../shared/types.ts";
+
+/** Cancel is the default and the escape button. Delete is an explicit choice. */
+export const DELETE_JOB_BUTTONS = ["Delete saved model", "Cancel"] as const;
+export const DELETE_JOB_CONFIRM_INDEX = 0;
+export const DELETE_JOB_CANCEL_INDEX = 1;
+
+export function deleteJobConfirmed(responseIndex: number): boolean {
+  return responseIndex === DELETE_JOB_CONFIRM_INDEX;
+}
+
+export class JobDeleteError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "JobDeleteError";
+  }
+}
+
+const STATUS_VALUES = new Set<string>(SAVED_JOB_STATUSES);
 
 function realInside(file: string, parent: string): boolean {
   let fileReal: string;
@@ -24,7 +42,42 @@ function orthomosaicInside(jobDir: string, orthoPath: string | null): boolean {
   return realInside(orthoPath, jobDir);
 }
 
-function loadViewerJob(jobsDir: string, jobId: string): { job: ViewerJob; modifiedMs: number } | null {
+function readStatus(jobDir: string): SavedJobStatus {
+  const marker = path.join(jobDir, "job-status.json");
+  if (!fs.existsSync(marker) || !realInside(marker, jobDir)) return "complete";
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(marker, "utf8"));
+    if (typeof parsed === "object" && parsed !== null && "status" in parsed) {
+      const status = (parsed as { status: unknown }).status;
+      if (typeof status === "string" && STATUS_VALUES.has(status)) return status as SavedJobStatus;
+    }
+  } catch {
+    return "complete";
+  }
+  return "complete";
+}
+
+function readImageCount(jobDir: string): number | null {
+  const file = path.join(jobDir, "preflight.json");
+  if (!fs.existsSync(file) || !realInside(file, jobDir)) return null;
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (typeof parsed !== "object" || parsed === null || !("image_count" in parsed)) return null;
+    const count = (parsed as { image_count: unknown }).image_count;
+    if (typeof count !== "number" || !Number.isFinite(count) || count < 0) return null;
+    return count;
+  } catch {
+    return null;
+  }
+}
+
+function loadViewerJob(jobsDir: string, jobId: string): {
+  job: ViewerJob;
+  modifiedMs: number;
+  date: string;
+  status: SavedJobStatus;
+  imageCount: number | null;
+} | null {
   if (!isJobId(jobId)) return null;
   const jobDir = path.join(jobsDir, jobId);
   const metadataPath = path.join(jobDir, "metadata.json");
@@ -41,8 +94,10 @@ function loadViewerJob(jobsDir: string, jobId: string): { job: ViewerJob; modifi
   if (!validated.ok || validated.value.job_id !== jobId) return null;
   const metadata = validated.value;
   let modelStat: fs.Stats;
+  let metadataStat: fs.Stats;
   try {
     modelStat = fs.statSync(modelPath);
+    metadataStat = fs.statSync(metadataPath);
   } catch {
     return null;
   }
@@ -61,13 +116,19 @@ function loadViewerJob(jobsDir: string, jobId: string): { job: ViewerJob; modifi
     byte_size: modelStat.size,
     has_orthomosaic: orthomosaicInside(jobDir, metadata.orthomosaic_path),
   };
-  return { job, modifiedMs: modelStat.mtimeMs };
+  return {
+    job,
+    modifiedMs: modelStat.mtimeMs,
+    date: new Date(metadataStat.mtimeMs).toISOString(),
+    status: readStatus(jobDir),
+    imageCount: readImageCount(jobDir),
+  };
 }
 
 export function listSavedJobs(jobsDir: string): SavedJob[] {
   if (!fs.existsSync(jobsDir)) return [];
   const names = fs.readdirSync(jobsDir, { withFileTypes: true });
-  const jobs: Array<{ job: ViewerJob; modifiedMs: number }> = [];
+  const jobs: Array<{ job: ViewerJob; modifiedMs: number; date: string; status: SavedJobStatus; imageCount: number | null }> = [];
   for (const entry of names) {
     if (!entry.isDirectory()) continue;
     const loaded = loadViewerJob(jobsDir, entry.name);
@@ -77,8 +138,11 @@ export function listSavedJobs(jobsDir: string): SavedJob[] {
   return jobs.map((loaded) => ({
     job_id: loaded.job.job_id,
     preset: loaded.job.preset,
-    gsd_cm: loaded.job.gsd_cm,
+    status: loaded.status,
+    date: loaded.date,
     processing_seconds: loaded.job.processing_seconds,
+    image_count: loaded.imageCount,
+    gsd_cm: loaded.job.gsd_cm,
     byte_size: loaded.job.byte_size,
     has_orthomosaic: loaded.job.has_orthomosaic,
     modified_ms: loaded.modifiedMs,
@@ -89,4 +153,72 @@ export function readSavedJob(jobsDir: string, jobId: string): ViewerJob {
   const loaded = loadViewerJob(jobsDir, jobId);
   if (loaded === null) throw new Error("That saved model could not be opened.");
   return loaded.job;
+}
+
+function contained(child: string, parent: string): boolean {
+  const relative = path.relative(parent, child);
+  return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+/**
+ * Remove one job directory that realpaths to exactly `<jobs>/<jobId>`.
+ * A symlink is unlinked and never followed. A hard link (nlink > 1) stops
+ * the delete so a source photo is not unlinked.
+ */
+export function deleteSavedJob(jobsDirectory: string, jobId: string): void {
+  if (!isJobId(jobId)) throw new JobDeleteError("Choose a saved model.");
+  let jobsReal: string;
+  try {
+    jobsReal = fs.realpathSync(jobsDirectory);
+  } catch {
+    throw new JobDeleteError("That saved model could not be deleted.");
+  }
+  const jobPath = path.join(jobsDirectory, jobId);
+  let listed: fs.Stats;
+  try {
+    listed = fs.lstatSync(jobPath);
+  } catch {
+    throw new JobDeleteError("That saved model is not in the job history.");
+  }
+  if (listed.isSymbolicLink() || !listed.isDirectory()) {
+    throw new JobDeleteError("That saved model could not be deleted.");
+  }
+  let jobReal: string;
+  try {
+    jobReal = fs.realpathSync(jobPath);
+  } catch {
+    throw new JobDeleteError("That saved model could not be deleted.");
+  }
+  if (path.relative(jobsReal, jobReal) !== jobId) {
+    throw new JobDeleteError("That saved model could not be deleted.");
+  }
+  removeContained(jobReal, jobsReal);
+}
+
+function removeContained(dir: string, jobsReal: string): void {
+  for (const name of fs.readdirSync(dir)) {
+    if (name.length === 0 || name === "." || name === ".." || name.includes("/") || name.includes("\0")) {
+      throw new JobDeleteError("That saved model could not be deleted.");
+    }
+    const child = path.join(dir, name);
+    const listed = fs.lstatSync(child);
+    if (listed.isSymbolicLink()) {
+      fs.unlinkSync(child);
+      continue;
+    }
+    let childReal: string;
+    try {
+      childReal = fs.realpathSync(child);
+    } catch {
+      throw new JobDeleteError("That saved model could not be deleted.");
+    }
+    if (!contained(childReal, jobsReal)) throw new JobDeleteError("That saved model could not be deleted.");
+    if (listed.isDirectory()) {
+      removeContained(child, jobsReal);
+      continue;
+    }
+    if (!listed.isFile() || listed.nlink !== 1) throw new JobDeleteError("That saved model could not be deleted.");
+    fs.unlinkSync(child);
+  }
+  fs.rmdirSync(dir);
 }

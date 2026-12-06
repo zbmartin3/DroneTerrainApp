@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { cameraFit, frameBox, robustExtentFromPositions } from "../shared/frame.ts";
+import { cameraFit, exaggeratedBox, frameBox, northArrow, robustExtentFromPositions } from "../shared/frame.ts";
 import type { BoundsMeters } from "../shared/types.ts";
 
 test("percentiles use the 1st and 99th ranks", () => {
@@ -48,4 +48,40 @@ test("the camera sits south and above the frame, looking north", () => {
   assert.ok(fit.position[2] > fit.target[2], "camera is south of the target (+Z)");
   assert.ok(fit.far > fit.near);
   assert.ok(fit.position[0] > fit.target[0]);
+});
+
+test("top-down framing fills more of the view than a far oblique camera", () => {
+  const box = { min: [-40, -1, -30] as const, max: [40, 1, 30] as const };
+  const fit = cameraFit(box, { fovDeg: 45, aspect: 1.5, fill: 0.88 });
+  const span = Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2]);
+  const oldDistance = (span / 2) * 3.15;
+  const dx = fit.position[0] - fit.target[0];
+  const dy = fit.position[1] - fit.target[1];
+  const dz = fit.position[2] - fit.target[2];
+  const distance = Math.hypot(dx, dy, dz);
+  assert.ok(distance < oldDistance, `distance ${distance} is not closer than ${oldDistance}`);
+  assert.ok(dy > dz, "camera is mostly above the ground");
+  assert.ok(dz > 0, "camera stays south of the target");
+});
+
+test("exaggeration refits a taller frame from farther above", () => {
+  const box = { min: [-8, -6, -8] as const, max: [8, 6, 8] as const };
+  const low = cameraFit(exaggeratedBox(box, 1), { fovDeg: 45, aspect: 1, fill: 0.88 });
+  const high = cameraFit(exaggeratedBox(box, 4), { fovDeg: 45, aspect: 1, fill: 0.88 });
+  assert.ok(high.position[1] > low.position[1], "4× exaggeration moves the camera up");
+  assert.equal(exaggeratedBox(box, 4).max[1], 24);
+  assert.equal(exaggeratedBox(box, 4).min[0], box.min[0]);
+});
+
+test("the north arrow tip and tail stay inside the frame", () => {
+  const box = { min: [-40, 0, -30] as const, max: [40, 4, 30] as const };
+  const arrow = northArrow(box);
+  const tipZ = arrow.origin[2] + arrow.direction[2] * arrow.length;
+  assert.equal(arrow.direction[2], -1);
+  assert.ok(arrow.length > 0);
+  assert.ok(arrow.origin[0] >= box.min[0] && arrow.origin[0] <= box.max[0]);
+  assert.ok(arrow.origin[1] >= box.min[1] && arrow.origin[1] <= box.max[1]);
+  assert.ok(arrow.origin[2] >= box.min[2] && arrow.origin[2] <= box.max[2], `tail ${arrow.origin[2]}`);
+  assert.ok(tipZ >= box.min[2] && tipZ <= box.max[2], `tip ${tipZ}`);
+  assert.ok(tipZ < arrow.origin[2], "the arrow points north");
 });

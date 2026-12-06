@@ -89,12 +89,58 @@ export function frameBox(bounds: BoundsMeters | null, extent: RobustExtent): Fra
   };
 }
 
+export interface CameraFitOptions {
+  readonly fovDeg?: number;
+  readonly aspect?: number;
+  /** Fraction of the view the limiting ground span should fill. */
+  readonly fill?: number;
+}
+
+export interface NorthArrow {
+  readonly origin: readonly [number, number, number];
+  readonly direction: readonly [number, number, number];
+  readonly length: number;
+}
+
+/** Scale only Y. The mesh origin stays put, so both corners move. */
+export function exaggeratedBox(box: FrameBox, exaggeration: number): FrameBox {
+  const scale = Math.min(4, Math.max(1, exaggeration));
+  return {
+    min: [box.min[0], box.min[1] * scale, box.min[2]],
+    max: [box.max[0], box.max[1] * scale, box.max[2]],
+  };
+}
+
+/**
+ * Gold north arrow entirely inside the frame. +Z is south, so the tip is the
+ * smaller Z and both the tip and the tail stay between min Z and max Z.
+ */
+export function northArrow(box: FrameBox): NorthArrow {
+  const spanX = Math.max(box.max[0] - box.min[0], 0);
+  const spanZ = Math.max(box.max[2] - box.min[2], 1);
+  const span = Math.max(spanX, spanZ, 1);
+  const length = Math.min(Math.max(span * 0.22, 1), spanZ * 0.45);
+  const tipZ = box.min[2] + spanZ * 0.12;
+  const originZ = Math.min(tipZ + length, box.max[2] - spanZ * 0.08);
+  const fitted = Math.max(Math.min(length, originZ - tipZ), Math.min(1, spanZ * 0.2));
+  const origin: [number, number, number] = [
+    (box.min[0] + box.max[0]) / 2,
+    (box.min[1] + box.max[1]) / 2,
+    tipZ + fitted,
+  ];
+  return { origin, direction: [0, 0, -1], length: fitted };
+}
+
 /**
  * glTF frame from the pipeline: +X east, +Y up, +Z south.
- * The camera sits south of the frame and above it, looking north.
+ * The camera sits mostly above the frame, a little to the south, looking north.
+ * Distance comes from the vertical field of view so the ground fills the view.
  * No axis is negated.
  */
-export function cameraFit(box: FrameBox): CameraFit {
+export function cameraFit(box: FrameBox, options: CameraFitOptions = {}): CameraFit {
+  const fovDeg = options.fovDeg ?? 45;
+  const aspect = options.aspect !== undefined && options.aspect > 0 ? options.aspect : 1.5;
+  const fill = options.fill !== undefined && options.fill > 0 && options.fill <= 1 ? options.fill : 0.98;
   const target: [number, number, number] = [
     (box.min[0] + box.max[0]) / 2,
     (box.min[1] + box.max[1]) / 2,
@@ -103,17 +149,20 @@ export function cameraFit(box: FrameBox): CameraFit {
   const spanX = Math.max(box.max[0] - box.min[0], 0);
   const spanY = Math.max(box.max[1] - box.min[1], 0);
   const spanZ = Math.max(box.max[2] - box.min[2], 0);
-  const radius = Math.max(spanX, spanY, spanZ, 1) / 2;
-  const distance = radius * 3.15;
-  const position: [number, number, number] = [
-    target[0] + radius * 0.15,
-    target[1] + distance * 0.58,
-    target[2] + distance,
-  ];
+  const halfTan = Math.tan(((fovDeg * Math.PI) / 180) / 2);
+  // 25° off vertical keeps world-up stable for orbit while the view stays top-down.
+  const tilt = (25 * Math.PI) / 180;
+  const verticalExtent = Math.max(spanZ * Math.cos(tilt) + spanY * Math.sin(tilt), 1);
+  const horizontalSpan = Math.max(spanX, 1);
+  const distance = Math.max(verticalExtent / 2 / (halfTan * fill), horizontalSpan / 2 / (halfTan * aspect * fill), 1);
+  const south = distance * Math.sin(tilt);
+  const east = Math.max(horizontalSpan * 0.01, 0.05);
+  const up = distance * Math.cos(tilt);
+  const position: [number, number, number] = [target[0] + east, target[1] + up, target[2] + south];
   return {
     target,
     position,
-    near: Math.max(0.05, radius / 200),
-    far: Math.max(distance * 14, radius * 40),
+    near: Math.max(0.05, distance / 200),
+    far: Math.max(distance * 14, Math.max(spanX, spanY, spanZ, 1) * 20),
   };
 }

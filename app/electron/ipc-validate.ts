@@ -26,7 +26,16 @@ const BROWSE = new Set<AppSnapshot["phase"]>(["ready", "complete", "canceled", "
  */
 export function validateIpc(channel: unknown, payload: unknown, state: AppSnapshot): IpcDecision {
   if (typeof channel !== "string") return { ok: false, message: "Unknown request." };
-  if (channel === IPC.readJob || channel === IPC.exportJob) {
+  if (channel === IPC.logMemory) {
+    if (typeof payload !== "string" || !PRESETS.has(payload)) {
+      return { ok: false, message: "Choose fast preview or high detail." };
+    }
+    if (!BROWSE.has(state.phase)) {
+      return { ok: false, message: "The viewer is not open." };
+    }
+    return { ok: true, preset: payload as JobPreset };
+  }
+  if (channel === IPC.readJob || channel === IPC.exportJob || channel === IPC.deleteJob) {
     if (typeof payload !== "string" || !isJobId(payload)) {
       return { ok: false, message: "Choose a saved model." };
     }

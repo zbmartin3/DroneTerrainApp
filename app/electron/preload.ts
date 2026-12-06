@@ -22,9 +22,13 @@ const api: DroneTerrainApi = {
   listJobs: () => ipcRenderer.invoke(IPC.listJobs) as Promise<{ ok: true; jobs: SavedJob[] } | { ok: false; message: string }>,
   readJob: (jobId: string) =>
     ipcRenderer.invoke(IPC.readJob, jobId) as Promise<{ ok: true; job: ViewerJob } | { ok: false; message: string }>,
+  deleteJob: (jobId: string) =>
+    ipcRenderer.invoke(IPC.deleteJob, jobId) as Promise<{ ok: true; message: string } | { ok: false; message: string }>,
   exportJob: (jobId: string) =>
     ipcRenderer.invoke(IPC.exportJob, jobId) as Promise<{ ok: true; message: string } | { ok: false; message: string }>,
   engineStatus: () => ipcRenderer.invoke(IPC.engineStatus) as Promise<{ ok: true; label: string } | { ok: false; message: string }>,
+  logViewerMemory: (preset: JobPreset) =>
+    ipcRenderer.invoke(IPC.logMemory, preset) as Promise<{ ok: true } | { ok: false; message: string }>,
 };
 
 contextBridge.exposeInMainWorld("droneTerrain", api);

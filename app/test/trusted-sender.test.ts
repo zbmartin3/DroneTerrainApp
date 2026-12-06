@@ -24,6 +24,7 @@ test("the built renderer file and the local dev server are trusted", () => {
   const sample = samplePaths();
   try {
     assert.equal(isTrustedRendererUrl(pathToFileURL(sample.indexPath).href, undefined, sample.indexPath), true);
+    assert.equal(isTrustedRendererUrl("app://local/index.html", undefined, sample.indexPath), true);
     assert.equal(isTrustedRendererUrl("http://127.0.0.1:5173/index.html", dev, sample.indexPath), true);
     assert.equal(isTrustedRendererUrl("http://localhost:5173/", "http://localhost:5173", sample.indexPath), true);
   } finally {
@@ -35,6 +36,8 @@ test("a lookalike renderer path and other origins are rejected", () => {
   const sample = samplePaths();
   try {
     assert.equal(isTrustedRendererUrl(pathToFileURL(sample.lookalike).href, dev, sample.indexPath), false);
+    assert.equal(isTrustedRendererUrl("app://local/assets/index.js", dev, sample.indexPath), false);
+    assert.equal(isTrustedRendererUrl("app://other/index.html", dev, sample.indexPath), false);
     assert.equal(isTrustedRendererUrl("http://127.0.0.1:5173/", undefined, sample.indexPath), false);
     assert.equal(isTrustedRendererUrl("https://example.com/index.html", "https://example.com/", sample.indexPath), false);
     assert.equal(isTrustedRendererUrl(pathToFileURL(path.join(sample.dir, "index.html")).href, dev, sample.indexPath), false);
