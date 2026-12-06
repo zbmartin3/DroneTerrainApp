@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-import { cameraFit, frameBox, type RobustExtent } from "../../shared/frame.ts";
+import { cameraFit, exaggeratedBox, frameBox, northArrow, type FrameBox, type RobustExtent } from "../../shared/frame.ts";
 import { measurePoints, type Measurement } from "../../shared/measure.ts";
 import type { BoundsMeters } from "../../shared/types.ts";
 import { streamModel } from "./download.ts";
@@ -53,6 +53,8 @@ export class TerrainSession {
   private failed = false;
   private framed = false;
   private loadDone = false;
+  private exaggeration = 1;
+  private lastBox: FrameBox | null = null;
   private vertices = 0;
   private maxStallMs = 0;
   private reportedStall = 0;
@@ -220,8 +222,27 @@ export class TerrainSession {
   }
 
   private applyFrame(extent: RobustExtent): void {
-    const box = frameBox(this.options.bounds, extent);
-    const fit = cameraFit(box);
+    this.lastBox = frameBox(this.options.bounds, extent);
+    this.fit(this.lastBox);
+    this.framed = true;
+  }
+
+  /** Y scale only. The camera is fitted again so the taller ground stays in frame. */
+  setExaggeration(value: number): void {
+    if (!Number.isFinite(value)) return;
+    this.exaggeration = Math.min(4, Math.max(1, value));
+    this.content.scale.set(1, this.exaggeration, 1);
+    this.content.updateMatrixWorld(true);
+    if (this.lastBox) this.fit(this.lastBox);
+  }
+
+  private fit(box: FrameBox): void {
+    const scaled = exaggeratedBox(box, this.exaggeration);
+    const fit = cameraFit(scaled, {
+      fovDeg: this.camera.fov,
+      aspect: this.camera.aspect > 0 ? this.camera.aspect : 1,
+      fill: 0.98,
+    });
     this.camera.near = fit.near;
     this.camera.far = fit.far;
     this.camera.position.set(fit.position[0], fit.position[1], fit.position[2]);
@@ -230,17 +251,9 @@ export class TerrainSession {
     this.camera.updateProjectionMatrix();
     this.controls.target.set(fit.target[0], fit.target[1], fit.target[2]);
     this.controls.update();
-    this.placeNorth(box);
+    this.placeNorth(scaled);
     const span = Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2], 1);
     this.markerRadius = Math.max(span * 0.008, 0.35);
-    this.framed = true;
-  }
-
-  setExaggeration(value: number): void {
-    if (!Number.isFinite(value)) return;
-    const next = Math.min(4, Math.max(1, value));
-    this.content.scale.set(1, next, 1);
-    this.content.updateMatrixWorld(true);
   }
 
   setWireframe(enabled: boolean): void {
@@ -347,18 +360,16 @@ export class TerrainSession {
     this.north = null;
   }
 
-  private placeNorth(box: { min: readonly [number, number, number]; max: readonly [number, number, number] }): void {
+  private placeNorth(box: FrameBox): void {
     this.removeNorth();
-    const span = Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2], 1);
-    const length = Math.max(span * 0.22, 6);
-    const midY = (box.min[1] + box.max[1]) / 2;
+    const marker = northArrow(box);
     const arrow = new THREE.ArrowHelper(
-      new THREE.Vector3(0, 0, -1),
-      new THREE.Vector3((box.min[0] + box.max[0]) / 2, midY, box.min[2]),
-      length,
+      new THREE.Vector3(marker.direction[0], marker.direction[1], marker.direction[2]),
+      new THREE.Vector3(marker.origin[0], marker.origin[1], marker.origin[2]),
+      marker.length,
       0xf0a35a,
-      length * 0.28,
-      length * 0.14,
+      marker.length * 0.28,
+      marker.length * 0.14,
     );
     arrow.name = "north-marker";
     this.scene.add(arrow);
@@ -471,5 +482,6 @@ export class TerrainSession {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    if (this.lastBox) this.fit(this.lastBox);
   }
 }

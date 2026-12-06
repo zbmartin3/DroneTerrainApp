@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 
 import { isJobId } from "../shared/job-id.ts";
 
@@ -53,16 +54,6 @@ function realPath(file: string): string {
   return fs.realpathSync(file);
 }
 
-function sha256(file: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const hash = createHash("sha256");
-    const stream = fs.createReadStream(file);
-    stream.on("error", reject);
-    stream.on("data", (chunk) => hash.update(chunk));
-    stream.on("end", () => resolve(hash.digest("hex")));
-  });
-}
-
 function assertDestination(destinationDir: string, workspaceRoot: string): string {
   if (typeof destinationDir !== "string" || !path.isAbsolute(destinationDir) || destinationDir.includes("\0")) {
     throw new ExportError("Choose a folder on this Mac.");
@@ -113,15 +104,119 @@ function assertOutput(output: string, destination: string, workspace: string): v
   }
 }
 
-async function copyIdentical(source: string, output: string, destination: string, workspace: string): Promise<string> {
-  assertOutput(output, destination, workspace);
-  fs.copyFileSync(source, output);
-  const [sourceHash, outputHash] = await Promise.all([sha256(source), sha256(output)]);
-  if (sourceHash !== outputHash) {
-    fs.rmSync(output, { force: true });
-    throw new ExportError("The exported file did not match the original. Nothing was kept.");
+function outputExists(output: string): boolean {
+  try {
+    fs.lstatSync(output);
+    return true;
+  } catch {
+    return false;
   }
-  return sourceHash;
+}
+
+function removeFileEntry(file: string): void {
+  try {
+    const listed = fs.lstatSync(file);
+    if (listed.isSymbolicLink() || listed.isFile()) fs.unlinkSync(file);
+  } catch {
+    // The entry is already gone.
+  }
+}
+
+function assertLanded(file: string, destination: string, workspace: string): void {
+  let listed: fs.Stats;
+  try {
+    listed = fs.lstatSync(file);
+  } catch {
+    throw new ExportError("The terrain model could not be exported.");
+  }
+  if (listed.isSymbolicLink() || !listed.isFile()) {
+    throw new ExportError("The export folder can't be used. Choose a folder outside the photo library.");
+  }
+  assertOutput(file, destination, workspace);
+}
+
+function sha256NoFollow(file: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let fd: number;
+    try {
+      fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error("unreadable export"));
+      return;
+    }
+    const hash = createHash("sha256");
+    const stream = fs.createReadStream("", { fd, autoClose: true });
+    stream.on("error", reject);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("end", () => resolve(hash.digest("hex")));
+  });
+}
+
+/** Write a new file with O_EXCL. Callers rename it onto the final name. */
+async function writeExclusive(sourceReal: string, temp: string): Promise<void> {
+  const inFd = fs.openSync(sourceReal, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  let outFd: number | null = null;
+  try {
+    outFd = fs.openSync(temp, "wx", 0o644);
+    await pipeline(
+      fs.createReadStream("", { fd: inFd, autoClose: false }),
+      fs.createWriteStream("", { fd: outFd, autoClose: false }),
+    );
+  } finally {
+    try {
+      fs.closeSync(inFd);
+    } catch {
+      // The descriptor is already closed.
+    }
+    if (outFd !== null) {
+      try {
+        fs.closeSync(outFd);
+      } catch {
+        // The descriptor is already closed.
+      }
+    }
+  }
+}
+
+/**
+ * Copy without following a symlink at the destination. The bytes land in a
+ * new O_EXCL file in that folder, then rename replaces the directory entry.
+ * rename does not follow a symlink, so the symlink's target is not written.
+ */
+async function copyIdentical(
+  source: string,
+  output: string,
+  destination: string,
+  workspace: string,
+  overwrite: boolean,
+): Promise<string> {
+  assertOutput(output, destination, workspace);
+  const temp = path.join(destination, `.${path.basename(output)}.${process.pid}.${randomBytes(6).toString("hex")}.partial`);
+  let published = false;
+  try {
+    const sourceReal = fs.realpathSync(source);
+    const sourceStat = fs.lstatSync(sourceReal);
+    if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
+      throw new ExportError("That saved model could not be exported.");
+    }
+    await writeExclusive(sourceReal, temp);
+    assertLanded(temp, destination, workspace);
+    if (outputExists(output) && !overwrite) throw new ExportConfirmError();
+    fs.renameSync(temp, output);
+    published = true;
+    assertLanded(output, destination, workspace);
+    const [sourceHash, outputHash] = await Promise.all([sha256NoFollow(sourceReal), sha256NoFollow(output)]);
+    if (sourceHash !== outputHash) {
+      removeFileEntry(output);
+      throw new ExportError("The exported file did not match the original. Nothing was kept.");
+    }
+    return sourceHash;
+  } catch (error) {
+    fs.rmSync(temp, { force: true });
+    if (published && !(error instanceof ExportConfirmError)) removeFileEntry(output);
+    if (error instanceof ExportError) throw error;
+    throw new ExportError("The terrain model could not be exported.");
+  }
 }
 
 function refuseOwnFolder(destination: string, jobDir: string): void {
@@ -158,8 +253,9 @@ export async function exportJobFiles(request: ExportRequest): Promise<ExportResu
   if (occupied.length > 0 && request.overwrite !== true) {
     throw new ExportConfirmError();
   }
-  const modelSha256 = await copyIdentical(modelSource, modelPath, destination, workspace);
+  const overwrite = request.overwrite === true;
+  const modelSha256 = await copyIdentical(modelSource, modelPath, destination, workspace, overwrite);
   const orthomosaicSha256 =
-    orthomosaicPath === null ? null : await copyIdentical(orthoSource, orthomosaicPath, destination, workspace);
+    orthomosaicPath === null ? null : await copyIdentical(orthoSource, orthomosaicPath, destination, workspace, overwrite);
   return { modelPath, orthomosaicPath, modelSha256, orthomosaicSha256 };
 }

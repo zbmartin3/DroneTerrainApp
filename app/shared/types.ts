@@ -57,11 +57,20 @@ export interface JobSummary {
   preset: JobPreset;
 }
 
+export const SAVED_JOB_STATUSES = ["complete", "canceled", "failed", "incomplete"] as const;
+
+export type SavedJobStatus = (typeof SAVED_JOB_STATUSES)[number];
+
 export interface SavedJob {
   job_id: string;
   preset: JobPreset;
-  gsd_cm: number;
+  status: SavedJobStatus;
+  /** metadata.json modification time, ISO 8601. */
+  date: string;
   processing_seconds: number;
+  /** From the job's preflight.json. metadata.json has no image_count field. */
+  image_count: number | null;
+  gsd_cm: number;
   byte_size: number;
   has_orthomosaic: boolean;
   modified_ms: number;
@@ -113,6 +122,8 @@ export interface DroneTerrainApi {
   retry: () => Promise<{ ok: true } | { ok: false; message: string }>;
   listJobs: () => Promise<{ ok: true; jobs: SavedJob[] } | { ok: false; message: string }>;
   readJob: (jobId: string) => Promise<{ ok: true; job: ViewerJob } | { ok: false; message: string }>;
+  deleteJob: (jobId: string) => Promise<{ ok: true; message: string } | { ok: false; message: string }>;
   exportJob: (jobId: string) => Promise<{ ok: true; message: string } | { ok: false; message: string }>;
   engineStatus: () => Promise<{ ok: true; label: string } | { ok: false; message: string }>;
+  logViewerMemory: (preset: JobPreset) => Promise<{ ok: true } | { ok: false; message: string }>;
 }

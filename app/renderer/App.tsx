@@ -157,6 +157,7 @@ function WorkScreen({ snapshot, onOpenViewer }: { snapshot: AppSnapshot; onOpenV
         <h1>{snapshot.error.title}</h1>
         <p className="lede" data-testid="error-detail">{snapshot.error.detail}</p>
         <FolderActions snapshot={snapshot} />
+        <SavedModels onOpen={onOpenViewer} />
       </section>
     );
   }
@@ -166,6 +167,7 @@ function WorkScreen({ snapshot, onOpenViewer }: { snapshot: AppSnapshot; onOpenV
         <h1>Terrain job canceled</h1>
         <p className="lede" data-testid="canceled-detail">The terrain job was canceled. The photo folder can be used again.</p>
         <FolderActions snapshot={snapshot} />
+        <SavedModels onOpen={onOpenViewer} />
       </section>
     );
   }
@@ -210,7 +212,7 @@ function WorkScreen({ snapshot, onOpenViewer }: { snapshot: AppSnapshot; onOpenV
     <section className="panel">
       <h1 data-testid="progress-stage">{snapshot.progress?.stage ?? snapshot.statusLine}</h1>
       <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} data-testid="progress-percent">
-        <span style={{ width: `${percent}%` }} />
+        <span data-bucket={String(Math.max(0, Math.min(100, Math.round(percent / 5) * 5)))} />
       </div>
       <p className="lede">{percent}% · {snapshot.statusLine}</p>
       <div className="actions">

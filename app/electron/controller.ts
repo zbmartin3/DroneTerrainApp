@@ -2,14 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { cancelJob, ensureNodeOdm, ensureOrbStack, inspectFolder, runJob } from "../../pipeline/src/index.ts";
-import { JOBS_DIR } from "../../pipeline/src/paths.ts";
 import type { PreflightReport } from "../../pipeline/src/preflight.ts";
 import { IPC } from "../shared/channels.ts";
 import type { AppSnapshot, JobSummary, PreflightView, SavedJob, ViewerJob } from "../shared/types.ts";
 import { readEngineStatus } from "./engine-status.ts";
 import { ExportConfirmError, ExportError, exportJobFiles } from "./export-job.ts";
-import { listSavedJobs, readSavedJob } from "./job-library.ts";
-import { workspaceRoot } from "./workspace.ts";
+import { JobDeleteError, deleteSavedJob, listSavedJobs, readSavedJob } from "./job-library.ts";
+import { jobsDir, workspaceRoot } from "./workspace.ts";
 import { validateChosenDirectory, validateIpc, type IpcDecision } from "./ipc-validate.ts";
 import { initialSnapshot, reduce, type MachineEvent } from "./job-machine.ts";
 import { orbStackInstalled, orbStackLooksRunning } from "./orbstack.ts";
@@ -39,7 +38,7 @@ function toView(report: PreflightReport): PreflightView {
 }
 
 function canceledMarker(jobId: string): boolean {
-  const markerPath = path.join(JOBS_DIR, jobId, "job-status.json");
+  const markerPath = path.join(jobsDir(), jobId, "job-status.json");
   try {
     const parsed: unknown = JSON.parse(fs.readFileSync(markerPath, "utf8"));
     if (typeof parsed !== "object" || parsed === null || !("status" in parsed)) return false;
@@ -60,6 +59,7 @@ export class AppController {
     private readonly pickDirectory: () => Promise<string | null>,
     private readonly pickExportDirectory: () => Promise<string | null> = async () => null,
     private readonly confirmOverwrite: () => Promise<boolean> = async () => false,
+    private readonly confirmDelete: () => Promise<boolean> = async () => false,
   ) {}
 
   getSnapshot(): AppSnapshot {
@@ -246,7 +246,7 @@ export class AppController {
     const decision = validateIpc(IPC.listJobs, payload, this.snapshot);
     if (!decision.ok) return decision;
     try {
-      return { ok: true, jobs: listSavedJobs(JOBS_DIR) };
+      return { ok: true, jobs: listSavedJobs(jobsDir()) };
     } catch (error) {
       console.error(error);
       return { ok: false, message: "The saved models could not be read." };
@@ -258,7 +258,7 @@ export class AppController {
     if (!decision.ok) return decision;
     if (decision.jobId === undefined) return { ok: false, message: "Choose a saved model." };
     try {
-      return { ok: true, job: readSavedJob(JOBS_DIR, decision.jobId) };
+      return { ok: true, job: readSavedJob(jobsDir(), decision.jobId) };
     } catch (error) {
       console.error(error);
       return { ok: false, message: "That saved model could not be opened." };
@@ -278,13 +278,13 @@ export class AppController {
     const destination = await this.pickExportDirectory();
     if (destination === null) return { ok: true, message: "Export canceled." };
     const request = {
-      jobsDir: JOBS_DIR,
+      jobsDir: jobsDir(),
       workspaceRoot: workspaceRoot(),
       jobId: decision.jobId,
       destinationDir: destination,
     };
     try {
-      readSavedJob(JOBS_DIR, decision.jobId);
+      readSavedJob(jobsDir(), decision.jobId);
       return await this.copyExport(request, false);
     } catch (error) {
       if (error instanceof ExportConfirmError) {
@@ -313,6 +313,22 @@ export class AppController {
     return { ok: true, message };
   }
 
+  async deleteJob(payload: unknown): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+    const decision = validateIpc(IPC.deleteJob, payload, this.snapshot);
+    if (!decision.ok) return decision;
+    if (decision.jobId === undefined) return { ok: false, message: "Choose a saved model." };
+    const confirmed = await this.confirmDelete();
+    if (!confirmed) return { ok: true, message: "Delete canceled." };
+    try {
+      deleteSavedJob(jobsDir(), decision.jobId);
+      return { ok: true, message: "Deleted the saved model." };
+    } catch (error) {
+      console.error(error);
+      if (error instanceof JobDeleteError) return { ok: false, message: error.message };
+      return { ok: false, message: "That saved model could not be deleted." };
+    }
+  }
+
   async retry(): Promise<CommandResult> {
     const decision = validateIpc(IPC.retry, undefined, this.snapshot);
     if (!decision.ok) return decision;
@@ -330,7 +346,7 @@ export class AppController {
       }
     }
     if (jobId !== null && canceledMarker(jobId)) {
-      console.log(`m2-canceled-marker ${path.join(JOBS_DIR, jobId, "job-status.json")}`);
+      console.log(`m2-canceled-marker ${path.join(jobsDir(), jobId, "job-status.json")}`);
       this.dispatch({ type: "canceled" });
       return;
     }

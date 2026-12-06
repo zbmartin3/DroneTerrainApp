@@ -4,9 +4,19 @@ import { Readable } from "node:stream";
 
 import { resolveTerrainModel } from "./terrain-files.ts";
 
-/** Must run before the app is ready. */
+/** Must run before the app is ready. `app` is the page origin. `terrain` is the model. */
 export function registerTerrainScheme(): void {
   protocol.registerSchemesAsPrivileged([
+    {
+      scheme: "app",
+      privileges: {
+        standard: true,
+        secure: true,
+        supportFetchAPI: true,
+        corsEnabled: true,
+        stream: true,
+      },
+    },
     {
       scheme: "terrain",
       privileges: {
