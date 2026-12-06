@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "Standalone macOS drone-to-3D terrain app.",
+  "author": "zbmartin3",
   "workspaces": [
     "app",
     "pipeline"
@@ -10,10 +11,15 @@
   "scripts": {
     "dev": "tsx app/scripts/dev.ts",
     "build": "npm run typecheck && tsx app/scripts/build.ts",
+    "pack": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --arm64 --publish never --config electron-builder.config.cjs",
     "test": "node --import tsx --test app/test/*.test.ts",
     "e2e": "tsx app/scripts/build.ts && node --import tsx --test --test-timeout 900000 app/e2e/smoke.test.ts",
     "typecheck": "tsc -p app --noEmit && tsc -p app/tsconfig.renderer.json --noEmit && tsc -p pipeline --noEmit && tsc -p tests --noEmit",
     "test:harness": "node --test tests/*.test.mts"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "tsx": "4.23.15"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -21,9 +27,9 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "playwright": "^1.65.2",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   }
