@@ -112,7 +112,7 @@ function assertTrusted(event: IpcMainInvokeEvent): void {
     throw new Error("Rejected a request from an unknown window.");
   }
   const url = frame !== null && frame.url.length > 0 ? frame.url : event.sender.getURL();
-  if (!isTrustedRendererUrl(url, process.env.VITE_DEV_SERVER_URL)) {
+  if (!isTrustedRendererUrl(url, process.env.VITE_DEV_SERVER_URL, rendererIndex)) {
     console.error(`m3-rejected-sender ${url}`);
     throw new Error("Rejected a request from an unknown window.");
   }
