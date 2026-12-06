@@ -22,7 +22,7 @@ function writeJob(jobs: string, jobId: string, ortho: string | null): void {
   fs.writeFileSync(model, "glb-bytes");
   const metadata = {
     job_id: jobId,
-    source_dir: "/Users/zmartin/Documents/DroneTerrainApp/fixtures/dev_sample",
+    source_dir: path.join(path.dirname(jobs), "fixtures", "dev_sample"),
     preset: "fast_preview",
     crs: "EPSG:32616",
     origin_offset_xyz: [500000, 3800000, 120.5],
