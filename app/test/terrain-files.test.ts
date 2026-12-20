@@ -24,6 +24,7 @@ test("a job model url resolves inside that job directory", () => {
     const resolved = resolveTerrainModel(jobs, `terrain://jobs/${id}/model.glb`);
     assert.equal(resolved.ok, true);
     if (resolved.ok) assert.equal(resolved.file, fs.realpathSync(path.join(job, "model.glb")));
+    assert.equal(resolveTerrainModel(jobs, `terrain://jobs/${id.toUpperCase()}/model.glb`).ok, false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

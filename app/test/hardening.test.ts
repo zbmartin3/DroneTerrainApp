@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
-import { confirmTarget } from "../electron/confirm-dialog.ts";
+import { confirmTarget, createDialogGate } from "../electron/confirm-dialog.ts";
 import { memoryLogLine } from "../electron/process-memory.ts";
 import { RENDERER_CSP } from "../shared/csp.ts";
 import { exportStatusTone } from "../shared/export-status.ts";
@@ -10,6 +12,40 @@ test("export canceled uses a neutral tone", () => {
   assert.equal(exportStatusTone("Export canceled."), "neutral");
   assert.equal(exportStatusTone("Copied the terrain model."), "ok");
   assert.equal(exportStatusTone("Choose a folder inside the DroneTerrainApp workspace."), "error");
+});
+
+test("a second confirm while a sheet is open does not open another sheet", async () => {
+  const gate = createDialogGate();
+  let shows = 0;
+  let release = (): void => {};
+  const opened = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const first = gate.exclusive(async () => {
+    shows += 1;
+    await opened;
+    return "done";
+  }, "busy");
+  const second = await gate.exclusive(async () => {
+    shows += 1;
+    return "second";
+  }, "busy");
+  assert.equal(second, "busy");
+  assert.equal(shows, 1);
+  assert.equal(gate.busy(), true);
+  release();
+  assert.equal(await first, "done");
+  assert.equal(gate.busy(), false);
+});
+
+test("the packaged entry is precompiled JavaScript", () => {
+  const config = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "../../electron-builder.config.cjs"), "utf8");
+  const bundle = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "../scripts/bundle.ts"), "utf8");
+  assert.match(config, /main: "app\/dist\/main\.mjs"/);
+  assert.match(config, /identity: "-"/);
+  assert.match(bundle, /format: "esm"/);
+  assert.equal(/require\(["']tsx/.test(config), false);
+  assert.equal(bundle.includes("tsx/cjs"), false);
 });
 
 test("the confirm dialog is attached to the window when one exists", () => {

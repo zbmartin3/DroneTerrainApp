@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 
-import { isJobId } from "../shared/job-id.ts";
+import { isListedJobName } from "./job-library.ts";
 
 export interface ExportRequest {
   readonly jobsDir: string;
@@ -233,7 +233,7 @@ function refuseOwnFolder(destination: string, jobDir: string): void {
 
 /** Copy the job's glb and orthomosaic without decoding them. */
 export async function exportJobFiles(request: ExportRequest): Promise<ExportResult> {
-  if (!isJobId(request.jobId)) throw new ExportError("Choose a saved model.");
+  if (!isListedJobName(request.jobsDir, request.jobId)) throw new ExportError("Choose a saved model.");
   const destination = assertDestination(request.destinationDir, request.workspaceRoot);
   const workspace = realPath(request.workspaceRoot);
   const jobDir = path.join(request.jobsDir, request.jobId);

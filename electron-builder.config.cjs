@@ -1,12 +1,12 @@
+const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
 const root = __dirname;
 
 /**
- * Unsigned arm64 app and disk image. Output stays in the workspace builds
- * directory. identity null and CSC_IDENTITY_AUTO_DISCOVERY=false skip signing.
- * Notarization is off. No paid Apple account is used.
+ * arm64 app and disk image. Output stays in the workspace builds directory.
+ * identity "-" is an ad-hoc signature (no Apple certificate, no notarization).
  */
 module.exports = {
   appId: "com.droneterrain.desktop",
@@ -23,19 +23,16 @@ module.exports = {
     output: path.join(os.homedir(), "Documents", "DroneTerrainApp", "builds"),
   },
   extraMetadata: {
-    main: "app/electron/bootstrap.cjs",
+    main: "app/dist/main.mjs",
+    type: "module",
   },
   files: [
     "package.json",
     "app/package.json",
-    "app/electron/**/*",
     "app/dist/**/*",
-    "app/shared/**/*",
-    "pipeline/package.json",
-    "pipeline/src/**/*",
-    "pipeline/compose.yaml",
     "!**/*.map",
     "!**/.DS_Store",
+    "!**/node_modules/**",
   ],
   mac: {
     target: [
@@ -43,9 +40,14 @@ module.exports = {
       { target: "dmg", arch: ["arm64"] },
     ],
     category: "public.app-category.photography",
-    identity: null,
+    identity: "-",
     notarize: false,
     gatekeeperAssess: false,
     hardenedRuntime: false,
+  },
+  afterPack(context) {
+    const appName = `${context.packager.appInfo.productFilename}.app`;
+    const resources = path.join(context.appOutDir, appName, "Contents", "Resources");
+    fs.rmSync(path.join(resources, "default_app.asar"), { force: true });
   },
 };

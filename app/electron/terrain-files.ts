@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { isJobId } from "../shared/job-id.ts";
+import { isListedJobName } from "./job-library.ts";
 
 export type ResolvedModel =
   | { readonly ok: true; readonly file: string }
@@ -11,8 +11,8 @@ function realInside(file: string, parent: string): boolean {
   let fileReal: string;
   let parentReal: string;
   try {
-    fileReal = fs.realpathSync(file);
-    parentReal = fs.realpathSync(parent);
+    fileReal = fs.realpathSync.native(file);
+    parentReal = fs.realpathSync.native(parent);
   } catch {
     return false;
   }
@@ -48,16 +48,16 @@ export function resolveTerrainModel(jobsDir: string, requestUrl: string): Resolv
   const parts = pathname.split("/").filter((part) => part.length > 0);
   if (parts.length !== 2 || parts[1] !== "model.glb") return { ok: false, status: 404 };
   const jobId = parts[0] ?? "";
-  if (!isJobId(jobId)) return { ok: false, status: 404 };
+  if (!isListedJobName(jobsDir, jobId)) return { ok: false, status: 404 };
   const jobFolder = path.join(jobsDir, jobId);
   const file = path.join(jobFolder, "model.glb");
   let jobsReal: string;
   let jobReal: string;
   let fileReal: string;
   try {
-    jobsReal = fs.realpathSync(jobsDir);
-    jobReal = fs.realpathSync(jobFolder);
-    fileReal = fs.realpathSync(file);
+    jobsReal = fs.realpathSync.native(jobsDir);
+    jobReal = fs.realpathSync.native(jobFolder);
+    fileReal = fs.realpathSync.native(file);
   } catch {
     return { ok: false, status: 404 };
   }

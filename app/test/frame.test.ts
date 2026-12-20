@@ -4,6 +4,19 @@ import test from "node:test";
 import { cameraFit, exaggeratedBox, frameBox, northArrow, robustExtentFromPositions } from "../shared/frame.ts";
 import type { BoundsMeters } from "../shared/types.ts";
 
+function dot(a: readonly [number, number, number], b: readonly [number, number, number]): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function cross(a: readonly [number, number, number], b: readonly [number, number, number]): [number, number, number] {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
+
+function normalize(v: readonly [number, number, number]): [number, number, number] {
+  const length = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / length, v[1] / length, v[2] / length];
+}
+
 test("percentiles use the 1st and 99th ranks", () => {
   const positions: number[] = [];
   for (let value = 0; value < 100; value += 1) positions.push(value, 0, 0);
@@ -71,6 +84,44 @@ test("exaggeration refits a taller frame from farther above", () => {
   assert.ok(high.position[1] > low.position[1], "4× exaggeration moves the camera up");
   assert.equal(exaggeratedBox(box, 4).max[1], 24);
   assert.equal(exaggeratedBox(box, 4).min[0], box.min[0]);
+});
+
+test("auto-frame keeps the near edge of the mesh inside the view", () => {
+  const box = { min: [-40, -5, -30] as const, max: [40, 5, 30] as const };
+  const fit = cameraFit(box, { fovDeg: 45, aspect: 1.5 });
+  const tight = cameraFit(box, { fovDeg: 45, aspect: 1.5, fill: 0.98 });
+  const distance = (camera: typeof fit): number =>
+    Math.hypot(camera.position[0] - camera.target[0], camera.position[1] - camera.target[1], camera.position[2] - camera.target[2]);
+  assert.ok(distance(fit) > distance(tight), "the default fit sits farther back than fill 0.98");
+
+  const forward = normalize([
+    fit.target[0] - fit.position[0],
+    fit.target[1] - fit.position[1],
+    fit.target[2] - fit.position[2],
+  ]);
+  const worldUp: [number, number, number] = [0, 1, 0];
+  const right = normalize(cross(forward, worldUp));
+  const up = cross(right, forward);
+  const halfTan = Math.tan(((45 * Math.PI) / 180) / 2);
+  const corners: Array<readonly [number, number, number]> = [];
+  for (const x of [box.min[0], box.max[0]]) {
+    for (const y of [box.min[1], box.max[1]]) {
+      for (const z of [box.min[2], box.max[2]]) corners.push([x, y, z]);
+    }
+  }
+  for (const corner of corners) {
+    const relative: [number, number, number] = [
+      corner[0] - fit.position[0],
+      corner[1] - fit.position[1],
+      corner[2] - fit.position[2],
+    ];
+    const depth = dot(relative, forward);
+    assert.ok(depth > fit.near && depth < fit.far, `corner depth ${depth}`);
+    const ndcX = dot(relative, right) / (depth * halfTan * 1.5);
+    const ndcY = dot(relative, up) / (depth * halfTan);
+    assert.ok(Math.abs(ndcX) < 1, `corner x ${ndcX} clips the view`);
+    assert.ok(Math.abs(ndcY) < 1, `corner y ${ndcY} clips the view`);
+  }
 });
 
 test("the north arrow tip and tail stay inside the frame", () => {

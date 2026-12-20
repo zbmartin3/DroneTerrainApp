@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "tsx app/scripts/dev.ts",
     "build": "npm run typecheck && tsx app/scripts/build.ts",
-    "pack": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --arm64 --publish never --config electron-builder.config.cjs",
+    "pack": "npm run build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --arm64 --publish never --config electron-builder.config.cjs",
     "test": "node --import tsx --test app/test/*.test.ts",
     "e2e": "tsx app/scripts/build.ts && node --import tsx --test --test-timeout 900000 app/e2e/smoke.test.ts",
     "typecheck": "tsc -p app --noEmit && tsc -p app/tsconfig.renderer.json --noEmit && tsc -p pipeline --noEmit && tsc -p tests --noEmit",

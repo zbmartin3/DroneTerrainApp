@@ -140,7 +140,8 @@ export function northArrow(box: FrameBox): NorthArrow {
 export function cameraFit(box: FrameBox, options: CameraFitOptions = {}): CameraFit {
   const fovDeg = options.fovDeg ?? 45;
   const aspect = options.aspect !== undefined && options.aspect > 0 ? options.aspect : 1.5;
-  const fill = options.fill !== undefined && options.fill > 0 && options.fill <= 1 ? options.fill : 0.98;
+  // 0.98 put the near edge on the canvas (W7). 0.84 leaves a margin around the mesh.
+  const fill = options.fill !== undefined && options.fill > 0 && options.fill <= 1 ? options.fill : 0.84;
   const target: [number, number, number] = [
     (box.min[0] + box.max[0]) / 2,
     (box.min[1] + box.max[1]) / 2,

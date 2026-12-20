@@ -1,6 +1,9 @@
-/** Job directory names written by the pipeline are UUIDs. */
+/**
+ * Job directory names written by the pipeline are lowercase UUIDs.
+ * The pattern is case-sensitive so an uppercase alias cannot name the same folder.
+ */
 export const JOB_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function isJobId(value: string): boolean {
   return JOB_ID_PATTERN.test(value);
