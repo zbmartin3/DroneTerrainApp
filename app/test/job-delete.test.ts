@@ -9,8 +9,11 @@ import {
   JobDeleteError,
   deleteJobConfirmed,
   deleteSavedJob,
+  isListedJobName,
   listSavedJobs,
+  readSavedJob,
 } from "../electron/job-library.ts";
+import { isJobId } from "../shared/job-id.ts";
 import { workspaceRoot } from "../electron/workspace.ts";
 
 const id = "55555555-5555-4555-8555-555555555555";
@@ -100,6 +103,65 @@ test("delete unlinks a photo symlink and leaves the photo and its link count", (
     assert.equal(fs.readFileSync(photo, "utf8"), "jpeg-bytes");
     assert.equal(fs.statSync(photo).nlink, 1);
     assert.equal(fs.statSync(photo).ino, before.ino);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a hard link refuses the delete and leaves the rest of the job", () => {
+  const root = tempRoot();
+  try {
+    const jobs = path.join(root, "jobs");
+    writeJob(jobs, 4);
+    const nested = path.join(jobs, id, "images");
+    fs.mkdirSync(nested);
+    const original = path.join(nested, "note.txt");
+    fs.writeFileSync(original, "keep-me");
+    fs.linkSync(original, path.join(jobs, id, "zz.bin"));
+    assert.equal(fs.statSync(original).nlink, 2);
+    assert.throws(() => deleteSavedJob(jobs, id), JobDeleteError);
+    assert.equal(fs.readFileSync(path.join(jobs, id, "model.glb"), "utf8"), "glb-bytes");
+    assert.equal(fs.existsSync(path.join(jobs, id, "metadata.json")), true);
+    assert.equal(fs.readFileSync(original, "utf8"), "keep-me");
+    assert.equal(fs.readFileSync(path.join(jobs, id, "zz.bin"), "utf8"), "keep-me");
+    assert.equal(fs.statSync(original).nlink, 2);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a case variant does not open or delete the stored job", () => {
+  const lower = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const upper = lower.toUpperCase();
+  assert.equal(isJobId(lower), true);
+  assert.equal(isJobId(upper), false);
+  const root = tempRoot();
+  try {
+    const jobs = path.join(root, "jobs");
+    const dir = path.join(jobs, lower);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "model.glb"), "glb-bytes");
+    fs.writeFileSync(
+      path.join(dir, "metadata.json"),
+      JSON.stringify({
+        job_id: lower,
+        source_dir: path.join(root, "photos"),
+        preset: "fast_preview",
+        crs: "EPSG:32616",
+        origin_offset_xyz: [1, 2, 3],
+        bounds_meters: { min_xyz: [-1, -1, -1], max_xyz: [1, 1, 1] },
+        gsd_cm: 5,
+        processing_seconds: 1,
+        model_path: path.join(dir, "model.glb"),
+        orthomosaic_path: null,
+      }),
+    );
+    assert.equal(isListedJobName(jobs, lower), true);
+    assert.equal(isListedJobName(jobs, upper), false);
+    assert.throws(() => readSavedJob(jobs, upper), /could not be opened/);
+    assert.throws(() => deleteSavedJob(jobs, upper), JobDeleteError);
+    assert.equal(fs.readFileSync(path.join(dir, "model.glb"), "utf8"), "glb-bytes");
+    assert.equal(readSavedJob(jobs, lower).job_id, lower);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

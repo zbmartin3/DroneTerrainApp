@@ -241,7 +241,6 @@ export class TerrainSession {
     const fit = cameraFit(scaled, {
       fovDeg: this.camera.fov,
       aspect: this.camera.aspect > 0 ? this.camera.aspect : 1,
-      fill: 0.98,
     });
     this.camera.near = fit.near;
     this.camera.far = fit.far;

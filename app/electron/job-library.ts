@@ -23,12 +23,28 @@ export class JobDeleteError extends Error {
 
 const STATUS_VALUES = new Set<string>(SAVED_JOB_STATUSES);
 
+function nativeReal(file: string): string {
+  return fs.realpathSync.native(file);
+}
+
+/** The id must be one of the directory names readdir returned, byte for byte. */
+export function isListedJobName(jobsDirectory: string, jobId: string): boolean {
+  if (!isJobId(jobId)) return false;
+  let names: string[];
+  try {
+    names = fs.readdirSync(jobsDirectory);
+  } catch {
+    return false;
+  }
+  return names.includes(jobId);
+}
+
 function realInside(file: string, parent: string): boolean {
   let fileReal: string;
   let parentReal: string;
   try {
-    fileReal = fs.realpathSync(file);
-    parentReal = fs.realpathSync(parent);
+    fileReal = nativeReal(file);
+    parentReal = nativeReal(parent);
   } catch {
     return false;
   }
@@ -78,7 +94,7 @@ function loadViewerJob(jobsDir: string, jobId: string): {
   status: SavedJobStatus;
   imageCount: number | null;
 } | null {
-  if (!isJobId(jobId)) return null;
+  if (!isListedJobName(jobsDir, jobId)) return null;
   const jobDir = path.join(jobsDir, jobId);
   const metadataPath = path.join(jobDir, "metadata.json");
   const modelPath = path.join(jobDir, "model.glb");
@@ -160,16 +176,25 @@ function contained(child: string, parent: string): boolean {
   return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
+interface DeletePlan {
+  symlinks: string[];
+  files: string[];
+  dirs: string[];
+}
+
 /**
  * Remove one job directory that realpaths to exactly `<jobs>/<jobId>`.
- * A symlink is unlinked and never followed. A hard link (nlink > 1) stops
- * the delete so a source photo is not unlinked.
+ * The whole tree is checked before anything is unlinked. A symlink is
+ * unlinked and never followed. A hard link (nlink > 1) refuses the delete
+ * so a source photo is not unlinked and nothing else is removed either.
  */
 export function deleteSavedJob(jobsDirectory: string, jobId: string): void {
-  if (!isJobId(jobId)) throw new JobDeleteError("Choose a saved model.");
+  if (!isListedJobName(jobsDirectory, jobId)) {
+    throw new JobDeleteError(isJobId(jobId) ? "That saved model is not in the job history." : "Choose a saved model.");
+  }
   let jobsReal: string;
   try {
-    jobsReal = fs.realpathSync(jobsDirectory);
+    jobsReal = nativeReal(jobsDirectory);
   } catch {
     throw new JobDeleteError("That saved model could not be deleted.");
   }
@@ -185,17 +210,22 @@ export function deleteSavedJob(jobsDirectory: string, jobId: string): void {
   }
   let jobReal: string;
   try {
-    jobReal = fs.realpathSync(jobPath);
+    jobReal = nativeReal(jobPath);
   } catch {
     throw new JobDeleteError("That saved model could not be deleted.");
   }
   if (path.relative(jobsReal, jobReal) !== jobId) {
     throw new JobDeleteError("That saved model could not be deleted.");
   }
-  removeContained(jobReal, jobsReal);
+  const plan: DeletePlan = { symlinks: [], files: [], dirs: [] };
+  planContained(jobReal, jobReal, plan);
+  plan.dirs.push(jobReal);
+  for (const link of plan.symlinks) fs.unlinkSync(link);
+  for (const file of plan.files) fs.unlinkSync(file);
+  for (const dir of plan.dirs) fs.rmdirSync(dir);
 }
 
-function removeContained(dir: string, jobsReal: string): void {
+function planContained(dir: string, jobReal: string, plan: DeletePlan): void {
   for (const name of fs.readdirSync(dir)) {
     if (name.length === 0 || name === "." || name === ".." || name.includes("/") || name.includes("\0")) {
       throw new JobDeleteError("That saved model could not be deleted.");
@@ -203,22 +233,22 @@ function removeContained(dir: string, jobsReal: string): void {
     const child = path.join(dir, name);
     const listed = fs.lstatSync(child);
     if (listed.isSymbolicLink()) {
-      fs.unlinkSync(child);
+      plan.symlinks.push(child);
       continue;
     }
     let childReal: string;
     try {
-      childReal = fs.realpathSync(child);
+      childReal = nativeReal(child);
     } catch {
       throw new JobDeleteError("That saved model could not be deleted.");
     }
-    if (!contained(childReal, jobsReal)) throw new JobDeleteError("That saved model could not be deleted.");
+    if (!contained(childReal, jobReal)) throw new JobDeleteError("That saved model could not be deleted.");
     if (listed.isDirectory()) {
-      removeContained(child, jobsReal);
+      planContained(childReal, jobReal, plan);
+      plan.dirs.push(child);
       continue;
     }
     if (!listed.isFile() || listed.nlink !== 1) throw new JobDeleteError("That saved model could not be deleted.");
-    fs.unlinkSync(child);
+    plan.files.push(child);
   }
-  fs.rmdirSync(dir);
 }

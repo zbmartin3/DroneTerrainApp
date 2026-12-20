@@ -8,7 +8,7 @@ import { IPC } from "../shared/channels.ts";
 import type { AppSnapshot } from "../shared/types.ts";
 import { APP_PAGE_URL } from "./app-files.ts";
 import { registerAppProtocol } from "./app-protocol.ts";
-import { confirmTarget } from "./confirm-dialog.ts";
+import { confirmTarget, createDialogGate } from "./confirm-dialog.ts";
 import { AppController } from "./controller.ts";
 import {
   EXPORT_OVERWRITE_BUTTONS,
@@ -24,6 +24,16 @@ import { registerTerrainProtocol, registerTerrainScheme } from "./terrain-protoc
 import { isTrustedRendererUrl } from "./trusted-sender.ts";
 import { appDataDir, jobsDir, workspaceRoot } from "./workspace.ts";
 
+if (process.env.DRONE_TERRAIN_HEADLESS === "1") {
+  dialog.showErrorBox = (title, content) => {
+    console.error("suppressed-dialog");
+    console.error(title);
+    console.error(content);
+  };
+  if (process.platform === "darwin" && app.dock) app.dock.hide();
+  if (process.platform === "darwin") app.setActivationPolicy("accessory");
+}
+
 registerTerrainScheme();
 
 const userData = appDataDir();
@@ -35,8 +45,17 @@ app.setPath("crashDumps", path.join(userData, "crashes"));
 app.setAppLogsPath(path.join(userData, "logs"));
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const preloadPath = path.resolve(currentDir, "../dist/preload.cjs");
-const rendererIndex = path.resolve(currentDir, "../dist/renderer/index.html");
+
+/** Dev runs from app/electron. The packaged bundle runs from app/dist, beside these files. */
+function assetPath(...parts: string[]): string {
+  const beside = path.join(currentDir, ...parts);
+  if (fs.existsSync(beside)) return beside;
+  return path.resolve(currentDir, "../dist", ...parts);
+}
+
+const preloadPath = assetPath("preload.cjs");
+const rendererIndex = assetPath("renderer", "index.html");
+const confirmGate = createDialogGate();
 
 function broadcast(snapshot: AppSnapshot): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -61,6 +80,8 @@ async function showConfirm(options: MessageBoxOptions): Promise<number> {
 }
 
 async function pickExportDirectory(): Promise<string | null> {
+  // A second Export click while a confirm sheet is open must not open another dialog.
+  if (confirmGate.busy()) return null;
   const result = await showOpen({
     title: "Choose a folder for the terrain export",
     buttonLabel: "Export here",
@@ -72,32 +93,38 @@ async function pickExportDirectory(): Promise<string | null> {
 
 async function confirmOverwrite(): Promise<boolean> {
   if (isHeadless()) return false;
-  const response = await showConfirm({
-    type: "warning",
-    buttons: [...EXPORT_OVERWRITE_BUTTONS],
-    defaultId: EXPORT_OVERWRITE_CANCEL_INDEX,
-    cancelId: EXPORT_OVERWRITE_CANCEL_INDEX,
-    title: "Replace existing files?",
-    message: "This folder already has a terrain model or an orthomosaic.",
-    detail: "Cancel leaves those files as they are.",
-    noLink: true,
-  });
-  return exportOverwriteConfirmed(response);
+  // Cancel is defaultId and cancelId, so Return does not confirm. A second click
+  // while this sheet is open does not queue another sheet.
+  return confirmGate.exclusive(async () => {
+    const response = await showConfirm({
+      type: "warning",
+      buttons: [...EXPORT_OVERWRITE_BUTTONS],
+      defaultId: EXPORT_OVERWRITE_CANCEL_INDEX,
+      cancelId: EXPORT_OVERWRITE_CANCEL_INDEX,
+      title: "Replace existing files?",
+      message: "This folder already has a terrain model or an orthomosaic.",
+      detail: "Cancel leaves those files as they are.",
+      noLink: true,
+    });
+    return exportOverwriteConfirmed(response);
+  }, false);
 }
 
 async function confirmDelete(): Promise<boolean> {
   if (isHeadless()) return false;
-  const response = await showConfirm({
-    type: "warning",
-    buttons: [...DELETE_JOB_BUTTONS],
-    defaultId: DELETE_JOB_CANCEL_INDEX,
-    cancelId: DELETE_JOB_CANCEL_INDEX,
-    title: "Delete this saved model?",
-    message: "Delete this saved terrain model?",
-    detail: "Cancel keeps the model. Delete removes only this job folder.",
-    noLink: true,
-  });
-  return deleteJobConfirmed(response);
+  return confirmGate.exclusive(async () => {
+    const response = await showConfirm({
+      type: "warning",
+      buttons: [...DELETE_JOB_BUTTONS],
+      defaultId: DELETE_JOB_CANCEL_INDEX,
+      cancelId: DELETE_JOB_CANCEL_INDEX,
+      title: "Delete this saved model?",
+      message: "Delete this saved terrain model?",
+      detail: "Cancel keeps the model. Delete removes only this job folder.",
+      noLink: true,
+    });
+    return deleteJobConfirmed(response);
+  }, false);
 }
 
 async function pickDirectory(): Promise<string | null> {

@@ -56,6 +56,26 @@ test("export copies the glb and orthomosaic byte for byte", async () => {
   }
 });
 
+test("an uppercase job id does not export the lowercase job", async () => {
+  const root = tempRoot();
+  try {
+    const jobs = path.join(root, "runtime", "jobs");
+    const dest = path.join(root, "exports", "flight");
+    fs.mkdirSync(dest, { recursive: true });
+    const lettered = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    fs.mkdirSync(path.join(jobs, lettered), { recursive: true });
+    fs.writeFileSync(path.join(jobs, lettered, "model.glb"), "glb-bytes");
+    await assert.rejects(
+      exportJobFiles({ jobsDir: jobs, workspaceRoot: root, jobId: lettered.toUpperCase(), destinationDir: dest }),
+      (error: unknown) => error instanceof ExportError,
+    );
+    assert.equal(fs.existsSync(path.join(jobs, lettered, "model.glb")), true);
+    assert.deepEqual(fs.readdirSync(dest), []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("export refuses the photo library and a path outside the workspace", async () => {
   const root = tempRoot();
   try {
