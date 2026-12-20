@@ -21,7 +21,9 @@
 #
 # Job data — bind mount only:
 #   The only host path mounted for job data is
-#   /Users/zmartin/Documents/DroneTerrainApp/runtime/
+#   ${DRONE_TERRAIN_WORKSPACE_ROOT}/runtime
+#   The pipeline sets DRONE_TERRAIN_WORKSPACE_ROOT to the resolved absolute
+#   workspace root (the env var when set, otherwise ~/Documents/DroneTerrainApp).
 #   Named volumes are forbidden for job data. Anonymous volumes are not
 #   used either. NodeODM's image declares VOLUME /var/www/data; that path
 #   is bind-mounted from runtime/ so Docker does not create an anonymous
@@ -31,8 +33,8 @@
 #   create_host_path is false: Compose must not invent the directory.
 #
 # The service has no mount of the git repo, fixtures/, builds/, or logs/.
-# It cannot write host project files outside
-# /Users/zmartin/Documents/DroneTerrainApp/ (runtime/ is inside that root).
+# It cannot write host project files outside the resolved workspace root
+# (runtime/ is inside that root).
 # Image layers and the container writable layer stay in OrbStack image
 # storage, which is the allowed exception.
 #
@@ -78,12 +80,12 @@ services:
     memswap_limit: 32g
     volumes:
       - type: bind
-        source: /Users/zmartin/Documents/DroneTerrainApp/runtime
+        source: ${DRONE_TERRAIN_WORKSPACE_ROOT}/runtime
         target: /var/www/data
         bind:
           create_host_path: false
       - type: bind
-        source: /Users/zmartin/Documents/DroneTerrainApp/runtime
-        target: /Users/zmartin/Documents/DroneTerrainApp/runtime
+        source: ${DRONE_TERRAIN_WORKSPACE_ROOT}/runtime
+        target: ${DRONE_TERRAIN_WORKSPACE_ROOT}/runtime
         bind:
           create_host_path: false

@@ -2,8 +2,22 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Workspace root locked in CONTRACT.json. */
-export const WORKSPACE_ROOT = "/Users/zmartin/Documents/DroneTerrainApp";
+/**
+ * Pipeline workspace root.
+ * `DRONE_TERRAIN_WORKSPACE_ROOT` when it is set, otherwise
+ * `~/Documents/DroneTerrainApp` from `os.homedir()`. Matches
+ * `app/electron/workspace.ts` so the packaged app and the pipeline share
+ * one host directory without a home path baked into source.
+ */
+export function resolveWorkspaceRoot(envValue: string | undefined, homeDir: string): string {
+  if (envValue !== undefined && envValue.trim().length > 0) return path.resolve(envValue);
+  return path.join(homeDir, "Documents", "DroneTerrainApp");
+}
+
+export const WORKSPACE_ROOT = resolveWorkspaceRoot(
+  process.env.DRONE_TERRAIN_WORKSPACE_ROOT,
+  os.homedir(),
+);
 
 export const RUNTIME_DIR = path.join(WORKSPACE_ROOT, "runtime");
 export const JOBS_DIR = path.join(RUNTIME_DIR, "jobs");
@@ -26,3 +40,11 @@ export const DOCKER_SOCKET = path.join(os.homedir(), ".orbstack", "run", "docker
 export const CONTAINER_DATA = "/var/www/data";
 /** Upload scratch. The entrypoint symlinks this to CONTAINER_DATA/upload-tmp. */
 export const CONTAINER_TMP = "/var/www/tmp";
+
+/**
+ * Environment for `docker compose`. Always sets the resolved absolute
+ * workspace root so compose.yaml interpolation bind-mounts that exact path.
+ */
+export function composeProcessEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...base, DRONE_TERRAIN_WORKSPACE_ROOT: WORKSPACE_ROOT };
+}

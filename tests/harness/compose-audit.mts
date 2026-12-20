@@ -1,4 +1,4 @@
-import { RUNTIME_BIND_SOURCE, WORKSPACE_ROOT } from "./workspace.mts";
+import { COMPOSE_WORKSPACE_TOKEN, RUNTIME_BIND_SOURCE, WORKSPACE_ROOT } from "./workspace.mts";
 
 /**
  * Structural audit of pipeline/compose.yaml volume mounts.
@@ -62,10 +62,16 @@ function parseShort(spec: string): { error: string } | { source: string; target:
   return { error: `named volume '${spec}'` };
 }
 
+/** Expand the workspace-root interpolation token to the resolved host path. */
+export function expandComposePath(value: string): string {
+  return value.split(COMPOSE_WORKSPACE_TOKEN).join(WORKSPACE_ROOT);
+}
+
 function bindSourceErrors(source: string | null): string[] {
   if (source === null || source === "") return ["bind mount is missing source"];
-  if (!source.startsWith("/")) return [`bind source is not an absolute path: ${source}`];
-  const normalized = source.replace(/\/+$/, "");
+  const expanded = expandComposePath(source);
+  if (!expanded.startsWith("/")) return [`bind source is not an absolute path: ${source}`];
+  const normalized = expanded.replace(/\/+$/, "");
   if (normalized === RUNTIME_BIND_SOURCE) return [];
   if (normalized === WORKSPACE_ROOT || normalized.startsWith(`${WORKSPACE_ROOT}/`)) {
     return [`bind source is workspace data outside runtime/: ${source}`];
@@ -120,8 +126,8 @@ function parseVolumeItems(
       const type = block.type ?? "";
       mounts.push({
         type,
-        source: block.source ?? null,
-        target: block.target ?? null,
+        source: block.source === undefined ? null : expandComposePath(block.source),
+        target: block.target === undefined ? null : expandComposePath(block.target),
       });
       if (type !== "bind") errors.push(`volume type '${type || "(missing)"}' is not a bind mount`);
       continue;
@@ -131,7 +137,11 @@ function parseVolumeItems(
       errors.push(short.error);
       mounts.push({ type: "invalid", source: null, target: null });
     } else {
-      mounts.push({ type: "bind", source: short.source, target: short.target });
+      mounts.push({
+        type: "bind",
+        source: expandComposePath(short.source),
+        target: expandComposePath(short.target),
+      });
     }
   }
   return { mounts, errors, next: index };

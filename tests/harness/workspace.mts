@@ -1,9 +1,23 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Workspace root locked in CONTRACT.json. Logs and fixtures live here, outside the git repo. */
-export const WORKSPACE_ROOT = "/Users/zmartin/Documents/DroneTerrainApp";
+/**
+ * Workspace root for the M0 harness.
+ * `DRONE_TERRAIN_WORKSPACE_ROOT` when it is set, otherwise
+ * `~/Documents/DroneTerrainApp` from `os.homedir()`. Logs and fixtures live
+ * here, outside the git repo.
+ */
+export function resolveWorkspaceRoot(envValue: string | undefined, homeDir: string): string {
+  if (envValue !== undefined && envValue.trim().length > 0) return path.resolve(envValue);
+  return path.join(homeDir, "Documents", "DroneTerrainApp");
+}
+
+export const WORKSPACE_ROOT = resolveWorkspaceRoot(
+  process.env.DRONE_TERRAIN_WORKSPACE_ROOT,
+  os.homedir(),
+);
 
 export const DEV_SAMPLE_DIR = path.join(WORKSPACE_ROOT, "fixtures", "dev_sample");
 export const SCALE_FLIGHT_DIR = path.join(WORKSPACE_ROOT, "fixtures", "scale_flight");
@@ -12,8 +26,11 @@ export const PREFLIGHT_LOG = path.join(LOG_DIR, "preflight.json");
 export const FINGERPRINT_LOG = path.join(LOG_DIR, "fixture-fingerprint.json");
 export const NOTES_LOG = path.join(LOG_DIR, "m0-notes.json");
 
-/** Job-data bind source declared in pipeline/compose.yaml. */
+/** Job-data bind source declared in pipeline/compose.yaml after interpolation. */
 export const RUNTIME_BIND_SOURCE = path.join(WORKSPACE_ROOT, "runtime");
+
+/** Compose interpolation token for the workspace root. */
+export const COMPOSE_WORKSPACE_TOKEN = "${DRONE_TERRAIN_WORKSPACE_ROOT}";
 
 const NEGATIVE_LOG_DIR = path.join(WORKSPACE_ROOT, "logs", "qa", "negative");
 
