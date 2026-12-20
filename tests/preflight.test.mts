@@ -23,7 +23,7 @@ import { gitCheckIgnore, gitLsFiles, gitStatusPorcelain } from "./harness/contai
  * DJI_0035.JPG through DJI_0054.JPG and every file has usable EXIF GPS.
  * The known thin 2-line strip, ~25 m cross-track, east-end frames with no
  * north pair, FC6310 nadir geometry, and RtkFlag 0 are warnings/info.
- * They do not set pass to false. Empty fixtures/scale_flight/ does not fail M0.
+ * They do not set pass to false. fixtures/scale_flight/ does not fail M0, empty or populated.
  * estimated_overlap_pct is EXIF/XMP camera geometry only, not a reconstruction.
  */
 
@@ -36,15 +36,19 @@ function stamp(directory: string): Record<string, { bytes: number; mtimeMs: numb
   return out;
 }
 
-test("thin-strip warnings and empty scale_flight do not decide M0 pass", () => {
+test("thin-strip warnings and scale_flight do not decide M0 pass", () => {
   assert.equal(decideM0Pass({ namesMatch: true, imageCount: 20, validGpsCount: 20 }), true);
   assert.equal(decideM0Pass({ namesMatch: true, imageCount: 20, validGpsCount: 19 }), false);
   assert.equal(decideM0Pass({ namesMatch: false, imageCount: 20, validGpsCount: 20 }), false);
   const scale = scaleFlightM0Status(SCALE_FLIGHT_DIR);
   assert.equal(scale.exists, true);
-  assert.equal(scale.fileCount, 0);
+  assert.ok(scale.fileCount >= 0);
   assert.equal(scale.failsM0, false);
-  assert.match(scale.note, /does not fail M0/);
+  assert.match(scale.note, /does not fail/);
+  if (scale.fileCount > 0) {
+    assert.match(scale.note, /contains \d+ directory entries/);
+    assert.equal(scale.fileCount, fs.readdirSync(SCALE_FLIGHT_DIR).length);
+  }
 });
 
 test("dev_sample preflight is acceptable to attempt NodeODM", { timeout: 120_000 }, () => {

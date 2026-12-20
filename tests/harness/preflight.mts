@@ -14,7 +14,7 @@ import { expectedDevSampleNames } from "./workspace.mts";
  * The known thin 2-line strip (cross-track about 25 m, east-end frames with
  * no north pair, FC6310 nadir, RtkFlag 0) is recorded in `warnings` as
  * warnings or info. Those observations do not set `pass` to false.
- * fixtures/scale_flight/ is not an input. Empty or not, it does not fail M0.
+ * fixtures/scale_flight/ is not an input. Empty or populated, it does not fail M0.
  * `estimated_overlap_pct` is the minimum of mean along-track overlap and
  * paired cross-track overlap from EXIF/XMP camera geometry (GPS spacing,
  * relative altitude, focal length, image size). It is not a reconstruction.

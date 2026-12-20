@@ -80,7 +80,7 @@ services:
   nodeodm:
     volumes:
       - type: bind
-        source: /Users/zmartin/Documents/DroneTerrainApp/fixtures/dev_sample
+        source: ${path.join(WORKSPACE_ROOT, "fixtures", "dev_sample")}
         target: /var/www/data
 `);
   assert.equal(fixturesBind.ok, false);
@@ -89,15 +89,16 @@ services:
 test("the harness write guard stays inside the workspace and does not create logs/qa/negative", () => {
   assert.throws(() => resolveInsideWorkspace("/tmp/m0-preflight.json"), /outside/);
   assert.throws(
-    () => resolveInsideWorkspace("/Users/zmartin/Documents/DroneTerrainApp/../outside.json"),
+    () => resolveInsideWorkspace(path.join(WORKSPACE_ROOT, "..", "outside.json")),
     /outside/,
   );
   assert.throws(
-    () => resolveInsideWorkspace("/Users/zmartin/Documents/DroneTerrainApp/logs/qa/negative/preflight.json"),
+    () => resolveInsideWorkspace(path.join(WORKSPACE_ROOT, "logs", "qa", "negative", "preflight.json")),
     /negative/,
   );
-  const allowed = resolveInsideWorkspace("/Users/zmartin/Documents/DroneTerrainApp/logs/m0-qa/preflight.json");
-  assert.equal(allowed, "/Users/zmartin/Documents/DroneTerrainApp/logs/m0-qa/preflight.json");
+  const allowedLog = path.join(WORKSPACE_ROOT, "logs", "m0-qa", "preflight.json");
+  const allowed = resolveInsideWorkspace(allowedLog);
+  assert.equal(allowed, allowedLog);
   assert.equal(fs.existsSync(path.join(WORKSPACE_ROOT, "logs", "qa", "negative")), false);
   console.log(`workspace top-level: ${fs.readdirSync(WORKSPACE_ROOT).join(", ")}`);
 });

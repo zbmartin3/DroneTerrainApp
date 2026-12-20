@@ -19,6 +19,7 @@ import {
   NODEODM_PLATFORM,
   NODEODM_URL,
   RUNTIME_DIR,
+  composeProcessEnv,
 } from "./paths.ts";
 
 export interface LifecycleOptions {
@@ -46,6 +47,10 @@ function composeArgs(extra: readonly string[]): string[] {
   if (fs.existsSync(COMPOSE_OVERRIDE)) args.push("-f", COMPOSE_OVERRIDE);
   args.push(...extra);
   return args;
+}
+
+function runCompose(args: readonly string[]): ReturnType<typeof runCommand> {
+  return runCommand("docker", args, { env: composeProcessEnv() });
 }
 
 function writeOverride(sourceDir: string): void {
@@ -189,7 +194,7 @@ export async function pullNodeOdmImage(): Promise<void> {
 
 async function containerId(): Promise<string | null> {
   try {
-    const result = await runCommand("docker", composeArgs(["ps", "-aq", "nodeodm"]));
+    const result = await runCompose(composeArgs(["ps", "-aq", "nodeodm"]));
     const id = result.stdout.trim().split("\n").filter(Boolean)[0];
     return id ?? null;
   } catch {
@@ -240,7 +245,7 @@ async function composeUp(forceRecreate: boolean): Promise<void> {
   const args = ["up", "-d", "--remove-orphans"];
   if (forceRecreate) args.push("--force-recreate");
   try {
-    await runCommand("docker", composeArgs(args));
+    await runCompose(composeArgs(args));
   } catch (error) {
     throw new ComposeError("docker compose up failed", { cause: error });
   }
@@ -328,7 +333,7 @@ export async function ensureNodeOdm(options: LifecycleOptions = {}): Promise<Nod
 
 export async function stopNodeOdm(): Promise<void> {
   try {
-    await runCommand("docker", ["compose", "-f", COMPOSE_FILE, "stop", "nodeodm"]);
+    await runCompose(["compose", "-f", COMPOSE_FILE, "stop", "nodeodm"]);
   } catch (error) {
     throw new ComposeError("docker compose stop failed", { cause: error });
   }
@@ -336,7 +341,7 @@ export async function stopNodeOdm(): Promise<void> {
 
 export async function downNodeOdm(): Promise<void> {
   try {
-    await runCommand("docker", ["compose", "-f", COMPOSE_FILE, "down", "--remove-orphans"]);
+    await runCompose(["compose", "-f", COMPOSE_FILE, "down", "--remove-orphans"]);
   } catch (error) {
     throw new ComposeError("docker compose down failed", { cause: error });
   }

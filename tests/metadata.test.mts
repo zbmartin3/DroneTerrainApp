@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import test from "node:test";
 
 import { validateJobMetadata } from "../pipeline/src/metadata.ts";
+import { WORKSPACE_ROOT } from "./harness/workspace.mts";
 
 /**
  * Contract checks for pipeline/src/metadata.ts `validateJobMetadata`.
@@ -14,7 +16,7 @@ import { validateJobMetadata } from "../pipeline/src/metadata.ts";
 function validDocument(): Record<string, unknown> {
   return {
     job_id: "m0-shape",
-    source_dir: "/Users/zmartin/Documents/DroneTerrainApp/fixtures/dev_sample",
+    source_dir: path.join(WORKSPACE_ROOT, "fixtures", "dev_sample"),
     preset: "fast_preview",
     crs: "EPSG:32616",
     origin_offset_xyz: [100, 200.5, 10],
@@ -24,8 +26,8 @@ function validDocument(): Record<string, unknown> {
     },
     gsd_cm: 3.2,
     processing_seconds: 12.5,
-    model_path: "/Users/zmartin/Documents/DroneTerrainApp/runtime/jobs/m0-shape/model.glb",
-    orthomosaic_path: "/Users/zmartin/Documents/DroneTerrainApp/runtime/jobs/m0-shape/orthomosaic.tif",
+    model_path: path.join(WORKSPACE_ROOT, "runtime", "jobs", "m0-shape", "model.glb"),
+    orthomosaic_path: path.join(WORKSPACE_ROOT, "runtime", "jobs", "m0-shape", "orthomosaic.tif"),
   };
 }
 
@@ -39,7 +41,7 @@ test("valid metadata document is accepted", () => {
   assert.deepEqual(result.value.bounds_meters.max_xyz, [5, 4, 1.5]);
   assert.equal(
     result.value.orthomosaic_path,
-    "/Users/zmartin/Documents/DroneTerrainApp/runtime/jobs/m0-shape/orthomosaic.tif",
+    path.join(WORKSPACE_ROOT, "runtime", "jobs", "m0-shape", "orthomosaic.tif"),
   );
 });
 
