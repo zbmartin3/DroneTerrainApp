@@ -257,8 +257,8 @@ function leafVolumeGeometry(width: number, height: number, seed: number): THREE.
 }
 
 function flameVolumeGeometry(width: number, height: number, seed: number): THREE.BufferGeometry {
-  const radial = 12;
-  const rings = 16;
+  const radial = 16;
+  const rings = 18;
   const positions: number[] = [];
   const colors: number[] = [];
   const uvs: number[] = [];
@@ -405,14 +405,44 @@ function addLog(
   charred.castShadow = false;
 }
 
-function flameMaterial(opacity: number, additive = false): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({
-    vertexColors: true,
+function flameMaterial(opacity: number, additive = false): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: opacity },
+    },
+    vertexShader: `
+      varying vec3 vColor;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      varying float vAlong;
+      void main() {
+        vColor = color;
+        vAlong = uv.y;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vView = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      varying float vAlong;
+      void main() {
+        float facing = abs(dot(normalize(vNormal), normalize(vView)));
+        float body = pow(facing, 0.55);
+        float tip = smoothstep(1.0, 0.42, vAlong);
+        float alpha = uOpacity * mix(0.12, 1.0, body) * mix(0.28, 1.0, tip);
+        gl_FragColor = vec4(vColor, alpha);
+      }
+    `,
     transparent: true,
-    opacity,
     depthWrite: false,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     side: THREE.DoubleSide,
+    vertexColors: true,
     toneMapped: false,
   });
 }
@@ -436,7 +466,7 @@ function addFlameTongue(
   const shell = addMesh(
     group,
     flameVolumeGeometry(width * 1.28, height * 1.06, seed + 0.7),
-    flameMaterial(0.34, true),
+    flameMaterial(0.28, true),
     [x, y, z],
     [tilt * 0.8, yaw + 0.4, 0],
   );
@@ -629,14 +659,14 @@ function firepit(): THREE.Group {
   addLog(group, barks[2]!, ends[2]!, char, 0.02, 0.194, 0.12, 2.15, 0.38, 0.03, 0.055, 3.6);
   addLog(group, barks[3]!, ends[0]!, char, -0.03, 0.216, -0.11, 0.68, 0.47, 0.05, 0.038, 4.8);
 
-  const flames = [flameMaterial(0.7), flameMaterial(0.64), flameMaterial(0.58), flameMaterial(0.52)];
+  const flames = [flameMaterial(0.62), flameMaterial(0.56), flameMaterial(0.5), flameMaterial(0.46)];
   addFlameTongue(group, flames[0]!, 0.06, 0.2, 0.03, 0.25, 0.24, 0.5, 0.12, 1.1);
   addFlameTongue(group, flames[1]!, -0.07, 0.2, 0.04, 1.2, 0.2, 0.36, -0.16, 2.4);
   addFlameTongue(group, flames[2]!, 0.02, 0.2, -0.06, 2.3, 0.22, 0.44, 0.16, 3.8);
   addFlameTongue(group, flames[3]!, -0.02, 0.2, -0.015, 0.75, 0.16, 0.28, 0.08, 5.2);
   addFlameTongue(group, flames[0]!, 0.08, 0.2, -0.035, 1.7, 0.14, 0.22, -0.12, 6.1);
   addFlameTongue(group, flames[1]!, -0.075, 0.2, 0.015, 2.7, 0.13, 0.2, 0.14, 7.4);
-  const core = addFlameTongue(group, flameMaterial(0.8), 0.0, 0.2, 0.0, 0.4, 0.12, 0.3, 0.02, 8.2);
+  const core = addFlameTongue(group, flameMaterial(0.7), 0.0, 0.2, 0.0, 0.4, 0.12, 0.3, 0.02, 8.2);
   core.userData.flameCore = true;
 
   const emberFly = new THREE.MeshStandardMaterial({
@@ -907,7 +937,10 @@ export function flickerDesignFlames(root: THREE.Object3D, timeMs: number): void 
       const sway = Math.sin(t * 7 + child.id) * 0.04;
       child.scale.set(1 + sway, pulse, 1 + sway * 0.4);
       child.rotation.z = sway * 0.6;
-      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshBasicMaterial) {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.ShaderMaterial) {
+        const opacity = child.material.uniforms.uOpacity;
+        if (opacity) opacity.value = 0.5 + Math.sin(t * 13 + child.id) * 0.12;
+      } else if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshBasicMaterial) {
         child.material.opacity = 0.58 + Math.sin(t * 13 + child.id) * 0.14;
       }
     }
