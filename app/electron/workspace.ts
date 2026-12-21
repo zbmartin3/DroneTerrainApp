@@ -7,9 +7,19 @@ import path from "node:path";
  * `~/Documents/DroneTerrainApp` from `os.homedir()`. The pipeline constant is
  * not used here, so the packaged app does not depend on a home path baked
  * into source.
+ * A non-empty relative value is rejected: `path.resolve` would otherwise
+ * depend on the process working directory.
  */
 export function resolveWorkspaceRoot(envValue: string | undefined, homeDir: string): string {
-  if (envValue !== undefined && envValue.trim().length > 0) return path.resolve(envValue);
+  if (envValue !== undefined && envValue.trim().length > 0) {
+    const trimmed = envValue.trim();
+    if (!path.isAbsolute(trimmed)) {
+      throw new Error(
+        `DRONE_TERRAIN_WORKSPACE_ROOT must be an absolute path; relative values are rejected because they would resolve against the process working directory (got ${JSON.stringify(envValue)})`,
+      );
+    }
+    return path.resolve(trimmed);
+  }
   return path.join(homeDir, "Documents", "DroneTerrainApp");
 }
 

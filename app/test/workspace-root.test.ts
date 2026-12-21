@@ -24,9 +24,25 @@ function sourceFiles(dir: string): string[] {
 
 test("the workspace root follows the environment, then the home Documents folder", () => {
   assert.equal(resolveWorkspaceRoot(undefined, "/home/pilot"), path.join("/home/pilot", "Documents", "DroneTerrainApp"));
+  assert.equal(resolveWorkspaceRoot("", "/home/pilot"), path.join("/home/pilot", "Documents", "DroneTerrainApp"));
   assert.equal(resolveWorkspaceRoot("   ", "/home/pilot"), path.join("/home/pilot", "Documents", "DroneTerrainApp"));
   assert.equal(resolveWorkspaceRoot("/tmp/drone-work", "/home/pilot"), "/tmp/drone-work");
   assert.equal(workspaceRoot(), resolveWorkspaceRoot(process.env.DRONE_TERRAIN_WORKSPACE_ROOT, os.homedir()));
+});
+
+test("a relative DRONE_TERRAIN_WORKSPACE_ROOT is rejected", () => {
+  assert.throws(
+    () => resolveWorkspaceRoot("runtime", "/home/pilot"),
+    /DRONE_TERRAIN_WORKSPACE_ROOT must be an absolute path/,
+  );
+  assert.throws(
+    () => resolveWorkspaceRoot("./relative-root", "/home/pilot"),
+    /relative values are rejected/,
+  );
+  assert.throws(
+    () => resolveWorkspaceRoot("Documents/DroneTerrainApp", "/home/pilot"),
+    /must be an absolute path/,
+  );
 });
 
 test("app source has no absolute home path", () => {

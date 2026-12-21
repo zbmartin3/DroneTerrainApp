@@ -13,6 +13,7 @@ import {
 import {
   COMPOSE_FILE,
   COMPOSE_OVERRIDE,
+  COMPOSE_PROJECT_NAME,
   DOCKER_CONTEXT,
   DOCKER_SOCKET,
   NODEODM_IMAGE,
@@ -43,7 +44,7 @@ interface MountInfo {
 }
 
 function composeArgs(extra: readonly string[]): string[] {
-  const args = ["compose", "-f", COMPOSE_FILE];
+  const args = ["compose", "-p", COMPOSE_PROJECT_NAME, "-f", COMPOSE_FILE];
   if (fs.existsSync(COMPOSE_OVERRIDE)) args.push("-f", COMPOSE_OVERRIDE);
   args.push(...extra);
   return args;
@@ -333,7 +334,7 @@ export async function ensureNodeOdm(options: LifecycleOptions = {}): Promise<Nod
 
 export async function stopNodeOdm(): Promise<void> {
   try {
-    await runCompose(["compose", "-f", COMPOSE_FILE, "stop", "nodeodm"]);
+    await runCompose(["compose", "-p", COMPOSE_PROJECT_NAME, "-f", COMPOSE_FILE, "stop", "nodeodm"]);
   } catch (error) {
     throw new ComposeError("docker compose stop failed", { cause: error });
   }
@@ -341,7 +342,7 @@ export async function stopNodeOdm(): Promise<void> {
 
 export async function downNodeOdm(): Promise<void> {
   try {
-    await runCompose(["compose", "-f", COMPOSE_FILE, "down", "--remove-orphans"]);
+    await runCompose(["compose", "-p", COMPOSE_PROJECT_NAME, "-f", COMPOSE_FILE, "down", "--remove-orphans"]);
   } catch (error) {
     throw new ComposeError("docker compose down failed", { cause: error });
   }
