@@ -19,9 +19,8 @@ import {
   brokenEndTexture,
   charredBarkTexture,
   contactShadowTexture,
-  fireTexture,
   glowTexture,
-  leafCardTexture,
+  leafSurfaceTexture,
   metalRoughnessTexture,
   shingleTexture,
   standardMap,
@@ -66,42 +65,80 @@ function addMesh(
 }
 
 function fieldstoneGeometry(seed: number, radius: number): THREE.BufferGeometry {
-  const geometry = new THREE.IcosahedronGeometry(radius, 2);
+  const geometry = new THREE.SphereGeometry(radius, 28, 20);
   const position = geometry.getAttribute("position");
+  const colors = new Float32Array(position.count * 3);
+  const squashX = 0.9 + hash(seed) * 0.22;
+  const squashZ = 0.86 + hash(seed + 2) * 0.24;
   for (let i = 0; i < position.count; i += 1) {
     const x = position.getX(i);
     const y = position.getY(i);
     const z = position.getZ(i);
-    const n1 = noise3(x * 7.1, y * 7.1, z * 7.1, seed);
-    const n2 = noise3(x * 16.4, y * 16.4, z * 16.4, seed + 3);
-    const n3 = noise3(x * 31.2, y * 31.2, z * 31.2, seed + 9);
-    const lump = 0.78 + n1 * 0.34 + n2 * 0.12 + n3 * 0.05;
-    const flatten = y < 0 ? 0.58 : 0.9;
-    position.setXYZ(i, x * lump * (0.92 + n2 * 0.16), y * flatten * lump, z * lump * (0.88 + n1 * 0.18));
+    const n1 = noise3(x * 6.4, y * 6.4, z * 6.4, seed);
+    const n2 = noise3(x * 14.8, y * 14.8, z * 14.8, seed + 3);
+    const n3 = noise3(x * 27.5, y * 27.5, z * 27.5, seed + 9);
+    const lump = 0.9 + n1 * 0.16 + n2 * 0.08 + n3 * 0.04;
+    const chip = hash(seed + i * 0.17) > 0.9 ? 0.9 + hash(seed + i) * 0.06 : 1;
+    const flatten = y < 0 ? 0.7 : 0.96;
+    const px = x * lump * chip * squashX;
+    const py = y * flatten * lump * chip;
+    const pz = z * lump * chip * squashZ;
+    position.setXYZ(i, px, py, pz);
+    const underside = py < 0 ? 0.52 + 0.48 * Math.min(1, (py / radius + 1) * 0.7) : 0.92 + n2 * 0.08;
+    colors[i * 3] = underside;
+    colors[i * 3 + 1] = underside * 0.98;
+    colors[i * 3 + 2] = underside * 0.94;
   }
   position.needsUpdate = true;
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   return geometry;
 }
 
-function logGeometry(seed: number, length: number, radiusA: number, radiusB: number): THREE.BufferGeometry {
-  const geometry = new THREE.CylinderGeometry(radiusA, radiusB, length, 18, 8, false);
+function logGeometry(
+  seed: number,
+  length: number,
+  radiusA: number,
+  radiusB: number,
+  bend = 0.035,
+): THREE.BufferGeometry {
+  const geometry = new THREE.CylinderGeometry(radiusA, radiusB, length, 22, 16, false);
   const position = geometry.getAttribute("position");
+  const colors = new Float32Array(position.count * 3);
   const half = length / 2;
+  const bendX = (hash(seed) - 0.5) * bend;
+  const bendZ = (hash(seed + 1.7) - 0.5) * bend;
   for (let i = 0; i < position.count; i += 1) {
     const x = position.getX(i);
     const y = position.getY(i);
     const z = position.getZ(i);
-    const radial = Math.hypot(x, z);
-    if (radial < 1e-5) continue;
-    const angle = Math.atan2(z, x);
-    const ridge = 1 + Math.sin(angle * 6 + seed) * 0.14 + (hash(seed + i * 0.37) - 0.5) * 0.12;
     const along = (y + half) / length;
-    const taper = 1 + Math.sin(along * Math.PI) * 0.04;
-    position.setX(i, Math.cos(angle) * radial * ridge * taper);
-    position.setZ(i, Math.sin(angle) * radial * ridge * taper);
+    const radial = Math.hypot(x, z);
+    const curve = Math.sin(along * Math.PI);
+    const ox = bendX * curve * length;
+    const oz = bendZ * curve * length;
+    if (radial < 1e-5) {
+      position.setXYZ(i, ox, y, oz);
+    } else {
+      const angle = Math.atan2(z, x);
+      const ridge =
+        1 +
+        Math.sin(angle * (5 + hash(seed) * 3) + seed) * 0.08 +
+        (hash(seed + along * 11 + angle) - 0.5) * 0.1 +
+        Math.sin(along * 9 + seed) * 0.03;
+      const swell = 1 + Math.sin(along * Math.PI) * (0.03 + hash(seed + 4) * 0.05);
+      position.setX(i, Math.cos(angle) * radial * ridge * swell + ox);
+      position.setZ(i, Math.sin(angle) * radial * ridge * swell + oz);
+    }
+    // Char is strongest at the burning end (local -Y) and fades along the log.
+    const char = Math.max(0, 1 - along / 0.38);
+    const shade = 1 - char * 0.72;
+    colors[i * 3] = shade;
+    colors[i * 3 + 1] = shade * (1 - char * 0.12);
+    colors[i * 3 + 2] = shade * (1 - char * 0.18);
   }
   position.needsUpdate = true;
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -126,15 +163,114 @@ function brokenEndGeometry(seed: number, radius: number): THREE.BufferGeometry {
   return geometry;
 }
 
-function bentLeafGeometry(width: number, height: number, bend: number): THREE.BufferGeometry {
-  const geometry = new THREE.PlaneGeometry(width, height, 2, 4);
-  const position = geometry.getAttribute("position");
-  for (let i = 0; i < position.count; i += 1) {
-    const y = position.getY(i);
-    const t = (y + height / 2) / height;
-    position.setZ(i, Math.sin(t * Math.PI) * bend);
+function leafVolumeGeometry(width: number, height: number, seed: number): THREE.BufferGeometry {
+  const outline = 14;
+  const thickness = 0.007 + hash(seed) * 0.004;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const bend = 0.035 + hash(seed + 2) * 0.04;
+  const twist = (hash(seed + 4) - 0.5) * 0.35;
+
+  const point = (t: number, side: number, face: number): readonly [number, number, number] => {
+    const y = (t - 0.5) * height;
+    const profile = Math.sin(Math.max(0.04, Math.min(0.96, t)) * Math.PI);
+    const serration = 1 + Math.sin(t * 18 + seed) * 0.08 + (hash(seed + t * 9) - 0.5) * 0.1;
+    const x = side * width * 0.5 * profile * serration;
+    const curl = Math.sin(t * Math.PI) * bend + side * twist * t * 0.02;
+    const z = curl + face * thickness * 0.5;
+    return [x, y, z];
+  };
+
+  // Front and back fans give the leaf thickness so it does not vanish edge-on.
+  for (const face of [1, -1] as const) {
+    const centerIndex = positions.length / 3;
+    positions.push(0, 0, face * thickness * 0.5);
+    uvs.push(0.5, 0.5);
+    const ringStart = positions.length / 3;
+    for (let i = 0; i <= outline; i += 1) {
+      const t = i / outline;
+      const left = point(t, -1, face);
+      positions.push(left[0], left[1], left[2]);
+      uvs.push(0.08, t);
+    }
+    for (let i = 0; i <= outline; i += 1) {
+      const t = i / outline;
+      const right = point(t, 1, face);
+      positions.push(right[0], right[1], right[2]);
+      uvs.push(0.92, t);
+    }
+    for (let i = 0; i < outline; i += 1) {
+      const a = ringStart + i;
+      const b = ringStart + i + 1;
+      const c = ringStart + outline + 1 + i;
+      const d = ringStart + outline + 2 + i;
+      if (face > 0) {
+        indices.push(centerIndex, a, b, centerIndex, d, c);
+      } else {
+        indices.push(centerIndex, b, a, centerIndex, c, d);
+      }
+    }
   }
-  position.needsUpdate = true;
+
+  const frontLeft = 1;
+  const backLeft = 2 + (outline + 1) * 2;
+  for (let i = 0; i < outline; i += 1) {
+    const fl0 = frontLeft + i;
+    const fl1 = frontLeft + i + 1;
+    const bl0 = backLeft + i;
+    const bl1 = backLeft + i + 1;
+    indices.push(fl0, bl0, fl1, fl1, bl0, bl1);
+    const fr0 = frontLeft + outline + 1 + i;
+    const fr1 = frontLeft + outline + 2 + i;
+    const br0 = backLeft + outline + 1 + i;
+    const br1 = backLeft + outline + 2 + i;
+    indices.push(fr0, fr1, br0, fr1, br1, br0);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function flameVolumeGeometry(width: number, height: number, seed: number): THREE.BufferGeometry {
+  const radial = 9;
+  const rings = 12;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  for (let r = 0; r <= rings; r += 1) {
+    const t = r / rings;
+    const y = t * height;
+    const profile = Math.sin(Math.min(1, t * 1.05) * Math.PI) * (1 - t * 0.42);
+    const radius = width * 0.5 * Math.max(0.03, profile);
+    const leanX = Math.sin(t * 2.4 + seed) * width * 0.22 * t;
+    const leanZ = Math.cos(t * 1.8 + seed * 1.3) * width * 0.16 * t;
+    for (let i = 0; i < radial; i += 1) {
+      const angle = (i / radial) * Math.PI * 2;
+      const wobble = 1 + Math.sin(angle * 3 + seed + t * 7) * 0.14;
+      positions.push(leanX + Math.cos(angle) * radius * wobble, y, leanZ + Math.sin(angle) * radius * wobble);
+      const core = Math.max(0, 1 - t * 1.35);
+      const tip = Math.max(0, t - 0.55) / 0.45;
+      colors.push(1, 0.42 + core * 0.5 - tip * 0.22, 0.08 + core * 0.55);
+    }
+  }
+  for (let r = 0; r < rings; r += 1) {
+    for (let i = 0; i < radial; i += 1) {
+      const a = r * radial + i;
+      const b = r * radial + ((i + 1) % radial);
+      const c = (r + 1) * radial + i;
+      const d = (r + 1) * radial + ((i + 1) % radial);
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -214,10 +350,11 @@ function addLog(
   radiusB: number,
   seed: number,
 ): void {
-  const log = addMesh(group, logGeometry(seed, length, radiusA, radiusB), bark, [x, y, z], [
+  const tilt = 0.08 + hash(seed) * 0.22;
+  const log = addMesh(group, logGeometry(seed, length, radiusA, radiusB, 0.04 + hash(seed) * 0.05), bark, [x, y, z], [
     Math.PI / 2,
     yaw,
-    0.1 + hash(seed) * 0.18,
+    tilt,
   ]);
   log.userData.log = true;
   const dirX = Math.sin(yaw);
@@ -229,21 +366,20 @@ function addLog(
     yaw + Math.PI,
     0,
   ]);
-  const charLen = length * 0.55;
+  const charLen = length * 0.22;
   const charred = addMesh(
     group,
-    logGeometry(seed + 4, charLen, radiusA * 1.03, radiusB * 0.96),
+    logGeometry(seed + 4, charLen, radiusA * 1.02, radiusB * 0.98, 0.02),
     char,
-    [x - dirX * (half - charLen / 2) * 0.22, y + 0.004, z - dirZ * (half - charLen / 2) * 0.22],
-    [Math.PI / 2, yaw, 0.1],
+    [x - dirX * (half - charLen / 2), y + 0.003, z - dirZ * (half - charLen / 2)],
+    [Math.PI / 2, yaw, tilt],
   );
   charred.castShadow = false;
 }
 
-function flameMaterial(map: THREE.Texture | null, opacity: number): THREE.MeshBasicMaterial {
+function flameMaterial(opacity: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({
-    map: map ?? undefined,
-    color: map ? 0xffffff : 0xff7a18,
+    vertexColors: true,
     transparent: true,
     opacity,
     depthWrite: false,
@@ -262,8 +398,9 @@ function addFlameTongue(
   width: number,
   height: number,
   tilt: number,
+  seed: number,
 ): THREE.Mesh {
-  const tongue = addMesh(group, new THREE.PlaneGeometry(width, height), material, [x, y, z], [tilt, yaw, 0]);
+  const tongue = addMesh(group, flameVolumeGeometry(width, height, seed), material, [x, y, z], [tilt, yaw, 0]);
   tongue.castShadow = false;
   tongue.receiveShadow = false;
   tongue.userData.flame = true;
@@ -279,33 +416,58 @@ function firepit(): THREE.Group {
       roughness: 0.94,
       metalness: 0.03,
       roughnessMap: stoneRough[index % stoneRough.length] ?? undefined,
+      vertexColors: true,
     });
     if (!map) material.color.set(0x6e675c);
     return material;
   });
   const ringRadius = FIREPIT_RADIUS_M - 0.1;
-  for (let i = 0; i < 14; i += 1) {
-    const angle = (i / 14) * Math.PI * 2 + hash(i) * 0.1;
-    const radius = 0.095 + hash(i + 3) * 0.06;
-    const gap = 0.01 + hash(i + 6) * 0.022;
+  const stoneShadow = contactShadowTexture();
+  const addStoneContact = (sx: number, sy: number, sz: number, radius: number): void => {
+    const material = new THREE.MeshBasicMaterial({
+      map: stoneShadow ?? undefined,
+      color: stoneShadow ? 0xffffff : 0x000000,
+      transparent: true,
+      opacity: stoneShadow ? 0.85 : 0.22,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius * 1.15, 16), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(sx, Math.max(0.01, sy - radius * 0.42), sz);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    group.add(mesh);
+  };
+  for (let i = 0; i < 16; i += 1) {
+    const angle = (i / 16) * Math.PI * 2 + hash(i) * 0.12;
+    const radius = 0.078 + hash(i + 3) * 0.078;
+    const gap = 0.008 + hash(i + 6) * 0.028;
+    const sx = Math.cos(angle) * (ringRadius + gap);
+    const sy = radius * 0.62;
+    const sz = Math.sin(angle) * (ringRadius + gap);
     addMesh(
       group,
       fieldstoneGeometry(i + 1, radius),
       stones[i % stones.length] ?? stones[0]!,
-      [Math.cos(angle) * (ringRadius + gap), radius * 0.58, Math.sin(angle) * (ringRadius + gap)],
-      [hash(i) * 0.7, angle, hash(i + 4) * 0.55],
+      [sx, sy, sz],
+      [hash(i) * 0.55, angle, hash(i + 4) * 0.45],
     );
+    addStoneContact(sx, sy, sz, radius);
   }
-  for (let i = 0; i < 10; i += 1) {
-    const angle = (i / 10) * Math.PI * 2 + 0.18;
-    const radius = 0.068 + hash(i + 20) * 0.038;
+  for (let i = 0; i < 12; i += 1) {
+    const angle = (i / 12) * Math.PI * 2 + 0.16 + hash(i + 11) * 0.08;
+    const radius = 0.052 + hash(i + 20) * 0.048;
+    const sx = Math.cos(angle) * (ringRadius - 0.028);
+    const sy = 0.188 + hash(i) * 0.036;
+    const sz = Math.sin(angle) * (ringRadius - 0.028);
     addMesh(
       group,
       fieldstoneGeometry(i + 40, radius),
       stones[(i + 2) % stones.length] ?? stones[0]!,
-      [Math.cos(angle) * (ringRadius - 0.03), 0.195 + hash(i) * 0.03, Math.sin(angle) * (ringRadius - 0.03)],
-      [0.2, angle, 0.16],
+      [sx, sy, sz],
+      [0.18 + hash(i) * 0.2, angle, 0.12 + hash(i + 2) * 0.2],
     );
+    addStoneContact(sx, sy, sz, radius * 0.9);
   }
 
   const metalMap = weatheredMetalTexture();
@@ -350,8 +512,12 @@ function firepit(): THREE.Group {
     ember.userData.ember = true;
   }
 
-  const bark = standardMap(barkTexture(4.2), 0x5a3a22, { roughness: 0.92 });
-  if (!bark.map) bark.color.set(0x5a3a22);
+  const barkMaps = [barkTexture(4.2), barkTexture(6.1), barkTexture(8.4), barkTexture(2.7)];
+  const barks = barkMaps.map((map) => {
+    const material = standardMap(map, 0x5a3a22, { roughness: 0.92, vertexColors: true });
+    if (!map) material.color.set(0x5a3a22);
+    return material;
+  });
   const endMaps = [brokenEndTexture(1.4), brokenEndTexture(2.8), brokenEndTexture(4.1)];
   const ends = endMaps.map((map) => {
     const material = standardMap(map, 0xb08958, {
@@ -366,23 +532,40 @@ function firepit(): THREE.Group {
   const char = standardMap(charredBarkTexture(), 0x1c1612, {
     roughness: 0.96,
     emissive: 0x3a1208,
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.42,
+    vertexColors: true,
   });
   if (!char.map) char.color.set(0x1c1612);
-  addLog(group, bark, ends[0]!, char, 0.15, 0.178, 0.04, 0.42, 0.48, 0.048, 0.062, 1.2);
-  addLog(group, bark, ends[1]!, char, -0.14, 0.172, -0.05, 1.18, 0.46, 0.044, 0.06, 2.4);
-  addLog(group, bark, ends[2]!, char, 0.02, 0.192, 0.12, 2.15, 0.42, 0.04, 0.056, 3.6);
-  addLog(group, bark, ends[0]!, char, -0.03, 0.214, -0.11, 0.68, 0.4, 0.038, 0.052, 4.8);
+  addLog(group, barks[0]!, ends[0]!, char, 0.15, 0.178, 0.04, 0.42, 0.5, 0.04, 0.068, 1.2);
+  addLog(group, barks[1]!, ends[1]!, char, -0.14, 0.17, -0.05, 1.18, 0.44, 0.052, 0.058, 2.4);
+  addLog(group, barks[2]!, ends[2]!, char, 0.02, 0.194, 0.12, 2.15, 0.4, 0.034, 0.05, 3.6);
+  addLog(group, barks[3]!, ends[0]!, char, -0.03, 0.216, -0.11, 0.68, 0.46, 0.046, 0.041, 4.8);
 
-  const flameMaps = [fireTexture(1.1), fireTexture(2.4), fireTexture(3.8), fireTexture(5.2)];
-  const flames = flameMaps.map((map, index) => flameMaterial(map, 0.78 - index * 0.04));
-  addFlameTongue(group, flames[0]!, 0.01, 0.52, 0.0, 0.12, 0.34, 0.7, 0.04);
-  addFlameTongue(group, flames[1]!, -0.02, 0.5, 0.015, 1.15, 0.3, 0.62, -0.06);
-  addFlameTongue(group, flames[2]!, 0.025, 0.49, -0.02, 2.2, 0.28, 0.58, 0.08);
-  addFlameTongue(group, flames[3]!, -0.01, 0.48, 0.02, 0.7, 0.26, 0.52, 0.1);
-  addFlameTongue(group, flames[0]!, 0.02, 0.5, -0.015, 0.5, 0.22, 0.48, 0.05);
-  addFlameTongue(group, flames[1]!, -0.025, 0.49, 0.02, 1.7, 0.2, 0.44, -0.04);
-  addFlameTongue(group, flames[2]!, 0.0, 0.46, 0.0, 2.5, 0.16, 0.36, 0.02);
+  const flames = [flameMaterial(0.82), flameMaterial(0.74), flameMaterial(0.68), flameMaterial(0.6)];
+  addFlameTongue(group, flames[0]!, 0.03, 0.22, 0.01, 0.2, 0.11, 0.52, 0.08, 1.1);
+  addFlameTongue(group, flames[1]!, -0.04, 0.22, 0.03, 1.1, 0.09, 0.4, -0.1, 2.4);
+  addFlameTongue(group, flames[2]!, 0.01, 0.22, -0.04, 2.2, 0.1, 0.46, 0.12, 3.8);
+  addFlameTongue(group, flames[3]!, -0.02, 0.22, -0.01, 0.7, 0.07, 0.3, 0.06, 5.2);
+  addFlameTongue(group, flames[0]!, 0.05, 0.22, -0.03, 1.6, 0.06, 0.24, -0.08, 6.1);
+  addFlameTongue(group, flames[1]!, -0.05, 0.22, 0.02, 2.6, 0.055, 0.2, 0.1, 7.4);
+
+  const emberFly = new THREE.MeshStandardMaterial({
+    color: 0xffb040,
+    emissive: 0xff6a18,
+    emissiveIntensity: 3.2,
+    roughness: 0.4,
+  });
+  for (let i = 0; i < 9; i += 1) {
+    const spark = addMesh(
+      group,
+      new THREE.SphereGeometry(0.006 + hash(i + 8) * 0.007, 6, 5),
+      emberFly,
+      [(hash(i) - 0.5) * 0.12, 0.28 + hash(i + 2) * 0.22, (hash(i + 4) - 0.5) * 0.12],
+    );
+    spark.castShadow = false;
+    spark.userData.emberFly = true;
+    spark.userData.emberBaseY = spark.position.y;
+  }
 
   const glowMap = glowTexture();
   const glow = new THREE.Sprite(
@@ -395,8 +578,8 @@ function firepit(): THREE.Group {
       blending: THREE.AdditiveBlending,
     }),
   );
-  glow.scale.set(0.72, 0.55, 1);
-  glow.position.set(0, 0.34, 0);
+  glow.scale.set(0.58, 0.42, 1);
+  glow.position.set(0, 0.32, 0);
   glow.userData.fireGlow = true;
   group.add(glow);
 
@@ -435,12 +618,12 @@ function plant(): THREE.Group {
   }
 
   const leafMaps = [
-    leafCardTexture(1.2),
-    leafCardTexture(2.8),
-    leafCardTexture(4.1),
-    leafCardTexture(5.6),
-    leafCardTexture(7.3),
-    leafCardTexture(8.9),
+    leafSurfaceTexture(1.2),
+    leafSurfaceTexture(2.8),
+    leafSurfaceTexture(4.1),
+    leafSurfaceTexture(5.6),
+    leafSurfaceTexture(7.3),
+    leafSurfaceTexture(8.9),
   ];
   const leafMats = leafMaps.map((map, index) => {
     const tints = [0xffffff, 0xf2f6d8, 0xe4efc4, 0xd8e8b0, 0xf6f0c8, 0xcfe0a4];
@@ -448,33 +631,30 @@ function plant(): THREE.Group {
       map: map ?? undefined,
       color: map ? (tints[index] ?? 0xffffff) : 0x3f7a30,
       side: THREE.DoubleSide,
-      transparent: true,
-      alphaTest: 0.22,
-      depthWrite: true,
     });
   });
 
-  for (let i = 0; i < 168; i += 1) {
+  for (let i = 0; i < 210; i += 1) {
     const angle = hash(i + 1) * Math.PI * 2;
-    const reach = 0.06 + hash(i + 4) * 0.74;
-    const y = 1.18 + hash(i + 7) * 1.12;
+    const reach = 0.05 + hash(i + 4) * 0.78;
+    const y = 1.16 + hash(i + 7) * 1.16;
     const leaf = addMesh(
       group,
-      bentLeafGeometry(0.22 + hash(i) * 0.18, 0.28 + hash(i + 2) * 0.2, 0.03 + hash(i + 6) * 0.05),
+      leafVolumeGeometry(0.09 + hash(i) * 0.08, 0.14 + hash(i + 2) * 0.12, i + 0.4),
       leafMats[i % leafMats.length] ?? leafMats[0]!,
       [Math.cos(angle) * reach, y, Math.sin(angle) * reach],
-      [0.2 + hash(i) * 1.3, angle + hash(i + 3), 0.12 + hash(i + 5) * 1.0],
+      [0.15 + hash(i) * 1.1, angle + hash(i + 3), 0.1 + hash(i + 5) * 0.9],
     );
     leaf.castShadow = true;
   }
-  for (let i = 0; i < 36; i += 1) {
-    const angle = (i / 36) * Math.PI * 2;
+  for (let i = 0; i < 48; i += 1) {
+    const angle = (i / 48) * Math.PI * 2;
     addMesh(
       group,
-      bentLeafGeometry(0.2, 0.26, 0.04),
+      leafVolumeGeometry(0.1, 0.16, i + 20),
       leafMats[(i + 3) % leafMats.length] ?? leafMats[0]!,
-      [Math.cos(angle) * 0.18, 1.12 + hash(i) * 0.28, Math.sin(angle) * 0.18],
-      [0.65, angle, 0.3],
+      [Math.cos(angle) * 0.16, 1.1 + hash(i) * 0.3, Math.sin(angle) * 0.16],
+      [0.55, angle, 0.28],
     );
   }
 
@@ -618,15 +798,25 @@ export function flickerDesignFlames(root: THREE.Object3D, timeMs: number): void 
     if (child.userData.flame === true) {
       const pulse = 0.9 + Math.sin(t * 11 + child.id) * 0.1 + Math.sin(t * 19 + child.id * 0.3) * 0.05;
       const sway = Math.sin(t * 7 + child.id) * 0.04;
-      child.scale.set(1 + sway, pulse, 1);
+      child.scale.set(1 + sway, pulse, 1 + sway * 0.4);
       child.rotation.z = sway * 0.6;
       if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshBasicMaterial) {
-        child.material.opacity = 0.62 + Math.sin(t * 13 + child.id) * 0.12;
+        child.material.opacity = 0.58 + Math.sin(t * 13 + child.id) * 0.14;
+      }
+    }
+    if (child.userData.emberFly === true && child instanceof THREE.Mesh) {
+      const base = typeof child.userData.emberBaseY === "number" ? child.userData.emberBaseY : child.position.y;
+      const rise = ((t * 0.35 + child.id * 0.17) % 1) * 0.28;
+      child.position.y = base + rise;
+      child.position.x += Math.sin(t * 5 + child.id) * 0.0008;
+      const material = child.material;
+      if (material instanceof THREE.MeshStandardMaterial) {
+        material.emissiveIntensity = 2.4 + Math.sin(t * 14 + child.id) * 0.9;
       }
     }
     if (child.userData.fireGlow === true && child instanceof THREE.Sprite) {
       const pulse = 0.92 + Math.sin(t * 10) * 0.08;
-      child.scale.set(0.72 * pulse, 0.55 * pulse, 1);
+      child.scale.set(0.58 * pulse, 0.42 * pulse, 1);
       const material = child.material;
       if (material instanceof THREE.SpriteMaterial) {
         material.opacity = 0.58 + Math.sin(t * 12) * 0.14;

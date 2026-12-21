@@ -263,6 +263,32 @@ export function brokenEndTexture(seed: number): THREE.CanvasTexture | null {
   return texture;
 }
 
+export function leafSurfaceTexture(seed: number): THREE.CanvasTexture | null {
+  const canvas = makeCanvas(128);
+  if (!canvas) return null;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const palettes: Array<readonly [number, number, number]> = [
+    [46, 104, 38],
+    [62, 118, 42],
+    [38, 92, 40],
+    [78, 122, 48],
+    [52, 96, 34],
+    [90, 112, 44],
+  ];
+  const base = palettes[Math.floor(hash(seed) * palettes.length)] ?? palettes[0]!;
+  paintFbm(ctx, 128, 128, seed, (n, x, y) => {
+    const vein = Math.abs(x - 64) < 2.2 ? 0.72 : 1;
+    const side = Math.abs(Math.sin((y / 128) * 9 + seed)) > 0.92 ? 0.86 : 1;
+    return [
+      (base[0] + n * 28) * vein * side,
+      (base[1] + n * 32) * vein * side,
+      (base[2] + n * 16) * vein * side,
+    ];
+  });
+  return textureFromCanvas(canvas, 1);
+}
+
 export function leafCardTexture(seed: number): THREE.CanvasTexture | null {
   const canvas = makeCanvas(128);
   if (!canvas) return null;

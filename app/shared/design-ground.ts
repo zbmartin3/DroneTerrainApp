@@ -259,13 +259,14 @@ export function seatOnGround(
   return seatFromPlane(plane);
 }
 
-const NEAR_GROUND_RADII = [0.12, 0.18, 0.28, 0.36, 0.48, 0.6, 0.75, 0.9, 1.15, 1.45, 1.8, 2.2];
-const NEAR_GROUND_ANGLES = 16;
+const NEAR_GROUND_STEP_M = 0.04;
+const NEAR_GROUND_MAX_M = 2.2;
+const NEAR_GROUND_ANGLES = 72;
 
 /**
  * Sample the surface, then the nearest valid ground when the mesh has a hole.
- * The first ring that hits is not enough: on a slope the first sample can sit
- * well above or below the closest rim of the hole.
+ * Direct hits stay unchanged so seating on solid ground does not move.
+ * Hole searches use a dense polar grid, then walk back to the closest rim.
  */
 export function sampleGroundNear(
   x: number,
@@ -278,7 +279,7 @@ export function sampleGroundNear(
   let bestX = x;
   let bestZ = z;
   let bestDist = Number.POSITIVE_INFINITY;
-  for (const radius of NEAR_GROUND_RADII) {
+  for (let radius = NEAR_GROUND_STEP_M; radius <= NEAR_GROUND_MAX_M + 1e-9; radius += NEAR_GROUND_STEP_M) {
     if (bestY !== null && radius > bestDist + 1e-6) break;
     for (let i = 0; i < NEAR_GROUND_ANGLES; i += 1) {
       const angle = (i / NEAR_GROUND_ANGLES) * Math.PI * 2;
@@ -298,13 +299,32 @@ export function sampleGroundNear(
   if (bestY === null) return null;
   // Walk back toward the hole so the post sits on the closest rim, not the first ring.
   let rimY = bestY;
-  for (let step = 1; step <= 12; step += 1) {
-    const t = 1 - step / 13;
+  let rimX = bestX;
+  let rimZ = bestZ;
+  for (let step = 1; step <= 16; step += 1) {
+    const t = 1 - step / 17;
     const sampleX = x + (bestX - x) * t;
     const sampleZ = z + (bestZ - z) * t;
     const y = sampleY(sampleX, sampleZ);
     if (y === null || !Number.isFinite(y)) break;
     rimY = y;
+    rimX = sampleX;
+    rimZ = sampleZ;
+  }
+  // Local refine around the walked-back rim so a closer dense sample is not missed.
+  for (let dx = -0.08; dx <= 0.08 + 1e-9; dx += 0.02) {
+    for (let dz = -0.08; dz <= 0.08 + 1e-9; dz += 0.02) {
+      const sampleX = rimX + dx;
+      const sampleZ = rimZ + dz;
+      const y = sampleY(sampleX, sampleZ);
+      if (y === null || !Number.isFinite(y)) continue;
+      const dist = Math.hypot(sampleX - x, sampleZ - z);
+      if (dist + 1e-9 < Math.hypot(rimX - x, rimZ - z)) {
+        rimY = y;
+        rimX = sampleX;
+        rimZ = sampleZ;
+      }
+    }
   }
   return rimY;
 }

@@ -192,6 +192,12 @@ test("W1 roof posts reach a slope even when a footprint sample misses the mesh",
   }
 });
 
+test("sampleGroundNear leaves a solid-ground hit unchanged", () => {
+  const sampleY = (x: number, z: number): number => 0.2 * x - 0.15 * z;
+  assert.equal(sampleGroundNear(1.6, 1.2, sampleY), sampleY(1.6, 1.2));
+  assert.equal(sampleGroundNear(-0.4, 0.8, sampleY), sampleY(-0.4, 0.8));
+});
+
 test("W1 posts over a mesh hole seat on the nearest valid ground", () => {
   const slope = Math.tan((27.8 * Math.PI) / 180);
   const holeX = 1.6;
