@@ -21,7 +21,7 @@ process.on("uncaughtException", (error) => {
 
 try {
   require("tsx/cjs/api").register();
-  require("./main.ts");
+  require("./startup.ts");
 } catch (error) {
   console.error(error);
   app.exit(1);

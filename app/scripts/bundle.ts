@@ -43,12 +43,25 @@ export async function buildPreload(): Promise<void> {
   });
 }
 
+/** Keep the startup entry from inlining the pipeline, which throws on a relative workspace root. */
+function externalAppMain(): Plugin {
+  return {
+    name: "external-app-main",
+    setup(build) {
+      build.onResolve({ filter: /^\.\/(main\.ts|app-main\.mjs)$/ }, (args) => ({
+        path: args.path,
+        external: true,
+      }));
+    },
+  };
+}
+
 /** Precompile Electron main and the pipeline modules it imports. ESM keeps import.meta.url. */
 export async function buildMain(): Promise<void> {
-  const outfile = path.join(repoRoot, "app/dist/main.mjs");
+  const dist = path.join(repoRoot, "app/dist");
   await build({
     entryPoints: [path.join(repoRoot, "app/electron/main.ts")],
-    outfile,
+    outfile: path.join(dist, "app-main.mjs"),
     bundle: true,
     platform: "node",
     format: "esm",
@@ -57,9 +70,20 @@ export async function buildMain(): Promise<void> {
     logLevel: "info",
     plugins: [composeBesideBundle()],
   });
-  fs.copyFileSync(path.join(repoRoot, "pipeline/compose.yaml"), path.join(repoRoot, "app/dist/compose.yaml"));
-  fs.rmSync(path.join(repoRoot, "app/dist/main.cjs"), { force: true });
-  fs.rmSync(path.join(repoRoot, "app/dist/main.cjs.map"), { force: true });
+  await build({
+    entryPoints: [path.join(repoRoot, "app/electron/startup.ts")],
+    outfile: path.join(dist, "main.mjs"),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    external: ["electron"],
+    sourcemap: true,
+    logLevel: "info",
+    plugins: [externalAppMain()],
+  });
+  fs.copyFileSync(path.join(repoRoot, "pipeline/compose.yaml"), path.join(dist, "compose.yaml"));
+  fs.rmSync(path.join(dist, "main.cjs"), { force: true });
+  fs.rmSync(path.join(dist, "main.cjs.map"), { force: true });
 }
 
 export function repoRootPath(): string {

@@ -40,6 +40,17 @@ test("the frame never uses raw Y extremes", () => {
   assert.ok(box.max[1] < 20, `y max ${box.max[1]} used a raw extreme`);
 });
 
+test("a continuous tall spike stays in the vertical frame", () => {
+  const positions: number[] = [];
+  for (let index = 0; index < 196; index += 1) positions.push(0, 1, 0);
+  for (let step = 0; step <= 20; step += 1) positions.push(-6, 1 + step * 0.6, -24);
+  positions.push(0, 80, 0, 0, -50, 0);
+  const box = frameBox({ min_xyz: [-20, -50, -30], max_xyz: [20, 80, 12] }, robustExtentFromPositions([positions]));
+  assert.ok(box.max[1] >= 12.9, `spike tip ${box.max[1]} was left out of the frame`);
+  assert.ok(box.max[1] < 20, `y max ${box.max[1]} used the isolated outlier`);
+  assert.ok(box.min[1] > -10, `y min ${box.min[1]} used the isolated outlier`);
+});
+
 test("a missing horizontal bound falls back to p1-p99", () => {
   const positions: number[] = [];
   for (let index = 0; index < 50; index += 1) positions.push(0, 1, 2);
@@ -84,6 +95,62 @@ test("exaggeration refits a taller frame from farther above", () => {
   assert.ok(high.position[1] > low.position[1], "4× exaggeration moves the camera up");
   assert.equal(exaggeratedBox(box, 4).max[1], 24);
   assert.equal(exaggeratedBox(box, 4).min[0], box.min[0]);
+});
+
+function projectNdc(
+  fit: ReturnType<typeof cameraFit>,
+  point: readonly [number, number, number],
+  aspect: number,
+): { ndcX: number; ndcY: number } {
+  const forward = normalize([
+    fit.target[0] - fit.position[0],
+    fit.target[1] - fit.position[1],
+    fit.target[2] - fit.position[2],
+  ]);
+  const right = normalize(cross(forward, [0, 1, 0]));
+  const up = cross(right, forward);
+  const relative: [number, number, number] = [
+    point[0] - fit.position[0],
+    point[1] - fit.position[1],
+    point[2] - fit.position[2],
+  ];
+  const depth = dot(relative, forward);
+  const halfTan = Math.tan(((45 * Math.PI) / 180) / 2);
+  return {
+    ndcX: dot(relative, right) / (depth * halfTan * aspect),
+    ndcY: dot(relative, up) / (depth * halfTan),
+  };
+}
+
+test("4x exaggeration keeps a tall spike inside the canvas", () => {
+  const positions: number[] = [];
+  for (let index = 0; index < 400; index += 1) {
+    const y = -11.5 + (index % 40) * 0.41;
+    positions.push((index % 20) - 10, y, (index % 17) - 8);
+  }
+  for (let step = 0; step <= 30; step += 1) positions.push(-6.4, 4.9 + step * 0.295, -24.3);
+  const bounds: BoundsMeters = {
+    min_xyz: [-49.62, -13.75, -51.0],
+    max_xyz: [49.62, 13.75, 51.0],
+  };
+  const box = frameBox(bounds, robustExtentFromPositions([positions]));
+  assert.ok(box.max[1] > 13, `frame top ${box.max[1]} missed the spike`);
+  const scaled = exaggeratedBox(box, 4);
+  const aspect = 1.5;
+  const fit = cameraFit(scaled, { fovDeg: 45, aspect });
+  const tip: [number, number, number] = [-6.4, box.max[1] * 4, -24.3];
+  const projected = projectNdc(fit, tip, aspect);
+  assert.ok(Math.abs(projected.ndcX) < 0.96, `4x spike x ${projected.ndcX} clips the view`);
+  assert.ok(Math.abs(projected.ndcY) < 0.96, `4x spike y ${projected.ndcY} clips the view`);
+  for (const x of [scaled.min[0], scaled.max[0]]) {
+    for (const y of [scaled.min[1], scaled.max[1]]) {
+      for (const z of [scaled.min[2], scaled.max[2]]) {
+        const corner = projectNdc(fit, [x, y, z], aspect);
+        assert.ok(Math.abs(corner.ndcX) < 1, `4x corner x ${corner.ndcX} clips the view`);
+        assert.ok(Math.abs(corner.ndcY) < 1, `4x corner y ${corner.ndcY} clips the view`);
+      }
+    }
+  }
 });
 
 test("auto-frame keeps the near edge of the mesh inside the view", () => {
