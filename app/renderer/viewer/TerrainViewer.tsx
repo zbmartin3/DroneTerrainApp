@@ -35,6 +35,7 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
   const [designObjects, setDesignObjects] = useState<readonly DesignObject[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [placeKind, setPlaceKind] = useState<DesignKind | null>(null);
+  const [inspecting, setInspecting] = useState(false);
   const [designStatus, setDesignStatus] = useState<string | null>(null);
   const sessionRef = useRef<TerrainSession | null>(null);
   const saveTimer = useRef<number | null>(null);
@@ -83,6 +84,7 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
         setDesignObjects(update.objects);
         setSelectedId(update.selectedId);
         setPlaceKind(update.placeKind);
+        setInspecting(update.inspecting);
         if (!overlayReady.current) return;
         if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
         saveTimer.current = window.setTimeout(() => {
@@ -136,6 +138,7 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
       data-design-count={designObjects.length}
       data-design-selected={selectedId ?? ""}
       data-place-kind={placeKind ?? ""}
+      data-inspecting={inspecting ? "on" : "off"}
     >
       <div className="viewer-bar">
         <button type="button" data-testid="close-viewer" onClick={onClose}>
@@ -275,6 +278,24 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
         >
           Remove
         </button>
+        <button
+          type="button"
+          className="secondary"
+          data-testid="inspect-design"
+          disabled={selected === null}
+          onClick={() => sessionRef.current?.inspectSelected()}
+        >
+          Inspect
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          data-testid="site-view"
+          disabled={!inspecting}
+          onClick={() => sessionRef.current?.restoreSiteView()}
+        >
+          Site view
+        </button>
         <p className="viewer-readout" data-testid="measure-readout">
           {readout(measuring, measureCount, reading, elevationA)}
         </p>
@@ -321,7 +342,7 @@ function readout(measuring: boolean, count: number, reading: Measurement | null,
 function designReadout(placeKind: DesignKind | null, selected: DesignObject | null, status: string | null): string {
   if (placeKind !== null) return `Click the terrain to place a ${designKindLabel(placeKind).toLowerCase()}.`;
   if (selected !== null) {
-    return `${designKindLabel(selected.kind)} selected. Drag to move it on the ground. Rotate, scale, or remove it.`;
+    return `${designKindLabel(selected.kind)} selected. Drag to move it on the ground. Inspect for a close view, or use Site view to return.`;
   }
   return status ?? "Add a firepit, plant, or roof. The measured model stays unchanged.";
 }

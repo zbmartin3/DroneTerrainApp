@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-import { seatOnGround, type GroundSeat } from "../../shared/design-ground.ts";
+import { designFootprintRadius, seatOnGround, type GroundSeat } from "../../shared/design-ground.ts";
 import {
   MAX_DESIGN_OBJECTS,
   clampDesignScale,
@@ -17,6 +17,7 @@ import {
   applyDesignTransform,
   createDesignObject,
   disposeDesignObject,
+  flickerDesignFlames,
   setDesignSelected,
 } from "./design-layer.ts";
 import { streamModel } from "./download.ts";
@@ -38,6 +39,7 @@ export interface DesignUpdate {
   readonly objects: readonly DesignObject[];
   readonly selectedId: string | null;
   readonly placeKind: DesignKind | null;
+  readonly inspecting: boolean;
 }
 
 export interface TerrainMount {
@@ -99,6 +101,8 @@ export class TerrainSession {
   private selectedId: string | null = null;
   private placeKind: DesignKind | null = null;
   private draggingId: string | null = null;
+  private inspecting = false;
+  private siteCamera: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
   private readonly onPointerDown = (event: PointerEvent): void => {
     this.pointerDown = { x: event.clientX, y: event.clientY };
     if (this.picking || event.button !== 0) return;
@@ -157,6 +161,8 @@ export class TerrainSession {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.setClearColor(0x1a2428, 1);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.content.name = "terrain";
     this.content.scale.set(1, 1, 1);
     this.scene.add(this.content);
@@ -233,6 +239,15 @@ export class TerrainSession {
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.16));
     const sun = new THREE.DirectionalLight(0xfff1d6, 1.75);
     sun.position.set(-90, 150, 36);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 420;
+    sun.shadow.camera.left = -90;
+    sun.shadow.camera.right = 90;
+    sun.shadow.camera.top = 90;
+    sun.shadow.camera.bottom = -90;
+    sun.shadow.bias = -0.0008;
     this.scene.add(sun);
     this.scene.add(sun.target);
     const fill = new THREE.DirectionalLight(0xc9d6e4, 0.42);
@@ -307,7 +322,8 @@ export class TerrainSession {
     // Same Y-only scale as the terrain so placed objects stay on the displayed surface.
     this.overlay.scale.set(1, this.exaggeration, 1);
     this.overlay.updateMatrixWorld(true);
-    if (this.lastBox) this.fit(this.lastBox);
+    if (this.inspecting) this.inspectSelected();
+    else if (this.lastBox) this.fit(this.lastBox);
   }
 
   private fit(box: FrameBox): void {
@@ -387,7 +403,8 @@ export class TerrainSession {
     if (this.selectedId === null) return;
     this.removeDesign(this.selectedId);
     this.selectedId = null;
-    this.emitDesign();
+    if (this.inspecting) this.restoreSiteView();
+    else this.emitDesign();
   }
 
   private pointerNdc(event: PointerEvent): THREE.Vector2 | null {
@@ -467,7 +484,45 @@ export class TerrainSession {
       objects: this.designObjects(),
       selectedId: this.selectedId,
       placeKind: this.placeKind,
+      inspecting: this.inspecting,
     });
+  }
+
+  inspectSelected(): void {
+    const record = this.selectedRecord();
+    if (!record) return;
+    if (!this.inspecting) {
+      this.siteCamera = {
+        position: this.camera.position.clone(),
+        target: this.controls.target.clone(),
+      };
+    }
+    this.inspecting = true;
+    this.overlay.updateMatrixWorld(true);
+    const lift = record.kind === "roof" ? 1.35 : record.kind === "plant" ? 1.15 : 0.38;
+    const target = this.overlay.localToWorld(new THREE.Vector3(record.x, record.y + lift * record.scale, record.z));
+    const radius = designFootprintRadius(record.kind, record.scale);
+    const dist = Math.max(radius * 3.4, record.kind === "roof" ? 5.2 : 2.6);
+    this.camera.near = 0.05;
+    this.camera.position.set(target.x + dist * 0.72, target.y + dist * 0.48, target.z + dist * 0.9);
+    this.camera.lookAt(target);
+    this.camera.updateProjectionMatrix();
+    this.controls.target.copy(target);
+    this.controls.update();
+    this.emitDesign();
+  }
+
+  restoreSiteView(): void {
+    if (this.siteCamera) {
+      this.camera.position.copy(this.siteCamera.position);
+      this.controls.target.copy(this.siteCamera.target);
+      this.controls.update();
+    } else if (this.lastBox) {
+      this.fit(this.lastBox);
+    }
+    this.inspecting = false;
+    this.siteCamera = null;
+    this.emitDesign();
   }
 
   private addDesignNode(record: DesignObject): void {
@@ -551,6 +606,8 @@ export class TerrainSession {
     this.selectedId = null;
     this.draggingId = null;
     this.placeKind = null;
+    this.inspecting = false;
+    this.siteCamera = null;
     this.controls.enabled = true;
   }
 
@@ -689,6 +746,8 @@ export class TerrainSession {
     }
     const object = new THREE.Mesh(geometry, this.materialFor(mesh.imageIndex));
     object.name = "terrain-chunk";
+    object.receiveShadow = true;
+    object.castShadow = false;
     this.content.add(object);
     this.geometries.add(geometry);
     const shown = mesh.chunkIndex + 1;
@@ -706,6 +765,7 @@ export class TerrainSession {
     const next = this.queue.shift();
     if (next) this.addChunk(next);
     this.controls.update();
+    flickerDesignFlames(this.overlay, now);
     this.renderer.render(this.scene, this.camera);
     this.reportStall();
     if (this.loadDone && this.framed && this.queue.length === 0 && !this.failed && this.vertices > 0) {
@@ -759,6 +819,7 @@ export class TerrainSession {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    if (this.lastBox) this.fit(this.lastBox);
+    if (this.inspecting) this.inspectSelected();
+    else if (this.lastBox) this.fit(this.lastBox);
   }
 }
