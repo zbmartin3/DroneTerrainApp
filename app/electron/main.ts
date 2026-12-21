@@ -208,6 +208,8 @@ function registerIpc(): void {
   trustedHandle(IPC.deleteJob, (payload) => controller.deleteJob(payload));
   trustedHandle(IPC.exportJob, (payload) => controller.exportJob(payload));
   trustedHandle(IPC.engineStatus, (payload) => controller.engineStatus(payload));
+  trustedHandle(IPC.loadDesignOverlay, (payload) => controller.loadDesignOverlay(payload));
+  trustedHandle(IPC.saveDesignOverlay, (payload) => controller.saveDesignOverlay(payload));
   trustedHandle(IPC.logMemory, (payload) => {
     if (payload === "high_detail") {
       const metrics: ProcessMemory[] = app.getAppMetrics().map((metric) => ({

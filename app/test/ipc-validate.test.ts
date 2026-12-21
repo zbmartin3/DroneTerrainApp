@@ -79,6 +79,15 @@ test("saved models accept only a job id and only when browsing", () => {
   assert.equal(validateIpc(IPC.logMemory, "fast_preview", ready).ok, true);
   assert.equal(validateIpc(IPC.logMemory, "ultra", ready).ok, false);
   assert.equal(validateIpc(IPC.logMemory, "high_detail", running).ok, false);
+  assert.equal(validateIpc(IPC.loadDesignOverlay, id, ready).ok, true);
+  assert.equal(validateIpc(IPC.loadDesignOverlay, id.toUpperCase(), ready).ok, false);
+  assert.equal(validateIpc(IPC.loadDesignOverlay, id, running).ok, false);
+  const saved = validateIpc(IPC.saveDesignOverlay, { jobId: id, overlay: { version: 1 } }, ready);
+  assert.equal(saved.ok, true);
+  if (saved.ok) assert.equal(saved.jobId, id);
+  assert.equal(validateIpc(IPC.saveDesignOverlay, id, ready).ok, false);
+  assert.equal(validateIpc(IPC.saveDesignOverlay, { jobId: id, overlay: {} }, running).ok, false);
+  assert.equal(validateIpc(IPC.saveDesignOverlay, { jobId: "../jobs", overlay: {} }, ready).ok, false);
 });
 
 test("unknown channels are rejected", () => {
