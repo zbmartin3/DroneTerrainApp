@@ -90,60 +90,79 @@ export function stoneTexture(seed: number): THREE.CanvasTexture | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const warm = hash(seed) > 0.48;
+  const scaleA = 48 + hash(seed + 1) * 38;
+  const scaleB = 22 + hash(seed + 2) * 18;
   paintFbm(ctx, 256, 256, seed, (n, x, y) => {
-    const region = fbm(x / 70 + hash(seed) * 3, y / 64, seed + 2, 4);
-    const mineral = fbm(x / 29, y / 41, seed + 11, 4);
-    const grain = (fbm(x / 7.5, y / 8.2, seed + 19, 3) - 0.5) * 14;
-    const seam = Math.abs(fbm(x / 36 + mineral * 1.6, y / 19, seed + 27, 3) - 0.5);
-    const chip = fbm(x / 15, y / 13, seed + 41, 2);
-    let r = warm ? 108 + region * 46 : 86 + region * 40;
-    let g = warm ? 96 + region * 36 : 84 + region * 34;
-    let b = warm ? 78 + region * 26 : 80 + region * 28;
-    r += (n - 0.5) * 18 + grain;
-    g += (n - 0.5) * 15 + grain * 0.85;
-    b += (n - 0.5) * 12 + grain * 0.7;
-    if (mineral > 0.64) {
-      const k = (mineral - 0.64) / 0.36;
-      r = lerp(r, warm ? 138 : 124, k * 0.5);
-      g = lerp(g, warm ? 118 : 116, k * 0.42);
-      b = lerp(b, warm ? 82 : 96, k * 0.4);
-    } else if (mineral < 0.3) {
-      const k = (0.3 - mineral) / 0.3;
-      r = lerp(r, 64, k * 0.55);
-      g = lerp(g, 62, k * 0.55);
-      b = lerp(b, 58, k * 0.55);
+    const region = fbm(x / scaleA + hash(seed) * 5, y / (scaleA * 0.86), seed + 2, 4);
+    const mineral = fbm(x / scaleB, y / (scaleB * 1.3), seed + 11, 4);
+    const grain = (fbm(x / (5.4 + hash(seed + 3) * 4), y / (6.1 + hash(seed + 4) * 3.5), seed + 19, 3) - 0.5) * 18;
+    const seam = Math.abs(fbm(x / (28 + hash(seed + 6) * 16) + mineral * 1.8, y / (14 + hash(seed + 7) * 10), seed + 27, 3) - 0.5);
+    const chip = fbm(x / (11 + hash(seed + 8) * 8), y / (9 + hash(seed + 9) * 7), seed + 41, 2);
+    let r = warm ? 102 + region * 52 : 78 + region * 44;
+    let g = warm ? 90 + region * 38 : 76 + region * 36;
+    let b = warm ? 72 + region * 28 : 74 + region * 30;
+    r += (n - 0.5) * 22 + grain;
+    g += (n - 0.5) * 18 + grain * 0.85;
+    b += (n - 0.5) * 14 + grain * 0.7;
+    if (mineral > 0.62) {
+      const k = (mineral - 0.62) / 0.38;
+      r = lerp(r, warm ? 146 : 128, k * 0.55);
+      g = lerp(g, warm ? 122 : 118, k * 0.46);
+      b = lerp(b, warm ? 78 : 98, k * 0.42);
+    } else if (mineral < 0.32) {
+      const k = (0.32 - mineral) / 0.32;
+      r = lerp(r, 52, k * 0.62);
+      g = lerp(g, 50, k * 0.62);
+      b = lerp(b, 48, k * 0.58);
     }
-    if (seam < 0.04) {
-      const k = 1 - seam / 0.04;
-      r *= 1 - k * 0.32;
-      g *= 1 - k * 0.32;
-      b *= 1 - k * 0.28;
+    if (seam < 0.055) {
+      const k = 1 - seam / 0.055;
+      r *= 1 - k * 0.42;
+      g *= 1 - k * 0.4;
+      b *= 1 - k * 0.36;
     }
-    if (chip > 0.78) {
-      r -= 16;
-      g -= 14;
-      b -= 12;
+    if (chip > 0.74) {
+      r -= 22;
+      g -= 18;
+      b -= 14;
     }
     return [r, g, b];
   });
-  ctx.globalAlpha = 0.2;
-  for (let i = 0; i < 7; i += 1) {
-    const lichen = hash(seed + i * 4) > 0.58;
-    ctx.fillStyle = lichen ? "#6f7d4c" : hash(seed + i) > 0.5 ? "#8a6244" : "#6a6560";
+  ctx.lineCap = "round";
+  for (let i = 0; i < 9; i += 1) {
+    ctx.strokeStyle = `rgba(28, 24, 20, ${0.18 + hash(seed + i) * 0.22})`;
+    ctx.lineWidth = 0.8 + hash(seed + i * 2) * 1.6;
+    let x = hash(seed + i * 5) * 256;
+    let y = hash(seed + i * 7) * 256;
     ctx.beginPath();
-    ctx.ellipse(
-      hash(seed + i * 3) * 256,
-      hash(seed + i * 5) * 256,
-      14 + hash(seed + i) * 28,
-      9 + hash(seed + i + 2) * 18,
-      hash(seed + i) * 3,
-      0,
-      Math.PI * 2,
-    );
+    ctx.moveTo(x, y);
+    const steps = 6 + Math.floor(hash(seed + i * 3) * 10);
+    for (let s = 0; s < steps; s += 1) {
+      x += (hash(seed + i * 11 + s) - 0.5) * 28;
+      y += (hash(seed + i * 13 + s) - 0.42) * 22;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.28;
+  for (let i = 0; i < 11; i += 1) {
+    const lichen = hash(seed + i * 4) > 0.62;
+    ctx.fillStyle = lichen ? "#5d6a40" : hash(seed + i) > 0.5 ? "#7a5438" : "#5a564e";
+    ctx.beginPath();
+    const cx = hash(seed + i * 3) * 256;
+    const cy = hash(seed + i * 5) * 256;
+    ctx.moveTo(cx, cy);
+    const lobes = 5 + Math.floor(hash(seed + i) * 4);
+    for (let k = 0; k <= lobes; k += 1) {
+      const angle = (k / lobes) * Math.PI * 2;
+      const reach = 8 + hash(seed + i * 9 + k) * 22;
+      ctx.lineTo(cx + Math.cos(angle) * reach, cy + Math.sin(angle) * reach * (0.55 + hash(seed + k) * 0.5));
+    }
+    ctx.closePath();
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  return textureFromCanvas(canvas, 1.15);
+  return textureFromCanvas(canvas, 0.72 + hash(seed + 15) * 0.55);
 }
 
 export function stoneRoughnessTexture(seed: number): THREE.CanvasTexture | null {
@@ -168,48 +187,49 @@ export function barkTexture(seed = 4.2): THREE.CanvasTexture | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   paintFbm(ctx, 256, 256, seed, (n, x, y) => {
-    const warp = fbm(x / 44, y / 86, seed + 2, 3);
-    const plates = fbm((x + warp * 42) / 24, y / 62, seed + 5, 4);
-    const furrow = plates < 0.4 ? 0.3 + plates * 0.4 : 0.76 + (plates - 0.4) * 0.42;
-    const char = fbm(x / 31, y / 18, seed + 9, 3);
-    let r = (92 + n * 46 + plates * 30) * furrow;
-    let g = (54 + n * 26 + plates * 16) * furrow;
-    let b = (28 + n * 14 + plates * 8) * furrow;
-    if (char > 0.72) {
-      const k = (char - 0.72) / 0.28;
-      r = lerp(r, 34, k);
-      g = lerp(g, 26, k);
-      b = lerp(b, 20, k);
+    const warp = fbm(x / (36 + hash(seed) * 18), y / (70 + hash(seed + 1) * 24), seed + 2, 3);
+    const plates = fbm((x + warp * 48) / (16 + hash(seed + 3) * 12), y / (48 + hash(seed + 4) * 20), seed + 5, 4);
+    const ridge = fbm(x / 9.5, y / 28, seed + 8, 3);
+    const furrow = plates < 0.38 ? 0.26 + plates * 0.38 : 0.72 + (plates - 0.38) * 0.48;
+    const char = fbm(x / 27, y / 16, seed + 9, 3);
+    let r = (78 + n * 42 + plates * 28 + ridge * 16) * furrow;
+    let g = (46 + n * 24 + plates * 14 + ridge * 8) * furrow;
+    let b = (24 + n * 12 + plates * 7) * furrow;
+    if (char > 0.68) {
+      const k = (char - 0.68) / 0.32;
+      r = lerp(r, 28, k);
+      g = lerp(g, 22, k);
+      b = lerp(b, 16, k);
     }
     return [r, g, b];
   });
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 9; i += 1) {
     const cx = hash(seed + i * 5) * 256;
     const cy = hash(seed + i * 8) * 256;
-    ctx.fillStyle = "rgba(28, 16, 10, 0.5)";
+    ctx.fillStyle = "rgba(22, 12, 8, 0.58)";
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 4 + hash(seed + i) * 9, 7 + hash(seed + i + 2) * 12, hash(seed + i) * 2, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 3 + hash(seed + i) * 11, 6 + hash(seed + i + 2) * 14, hash(seed + i) * 2.4, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "rgba(150, 104, 62, 0.32)";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(150, 104, 62, 0.28)";
+    ctx.lineWidth = 1.1;
     ctx.stroke();
   }
-  ctx.strokeStyle = "rgba(18, 10, 6, 0.42)";
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < 8; i += 1) {
+  ctx.strokeStyle = "rgba(16, 8, 4, 0.5)";
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 11; i += 1) {
     let x = hash(seed + i * 6) * 256;
-    let y = hash(seed + i * 3) * 36;
+    let y = hash(seed + i * 3) * 28;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    const len = 60 + hash(seed + i) * 150;
-    for (let s = 0; s < len; s += 5) {
-      x += (hash(seed + i * 13 + s) - 0.48) * 8;
-      y += 3.5 + hash(seed + s + i) * 3.4;
+    const len = 50 + hash(seed + i) * 170;
+    for (let s = 0; s < len; s += 4) {
+      x += (hash(seed + i * 13 + s) - 0.5) * 11;
+      y += 2.8 + hash(seed + s + i) * 4.2;
       ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
-  return textureFromCanvas(canvas, 1, 1.6);
+  return textureFromCanvas(canvas, 1.05 + hash(seed) * 0.3, 1.35 + hash(seed + 2) * 0.5);
 }
 
 export function charredBarkTexture(): THREE.CanvasTexture | null {
@@ -267,27 +287,31 @@ export function leafSurfaceTexture(seed: number): THREE.CanvasTexture | null {
   if (!ctx) return null;
   const image = ctx.createImageData(128, 128);
   const palettes: Array<readonly [number, number, number]> = [
-    [52, 112, 40],
-    [78, 128, 46],
-    [42, 98, 38],
-    [118, 132, 52],
-    [64, 108, 36],
-    [96, 124, 48],
+    [78, 138, 52],
+    [102, 154, 58],
+    [64, 124, 48],
+    [132, 148, 62],
+    [88, 132, 46],
+    [118, 146, 56],
   ];
   const base = palettes[Math.floor(hash(seed) * palettes.length)] ?? palettes[0]!;
   for (let y = 0; y < 128; y += 1) {
     for (let x = 0; x < 128; x += 1) {
       const u = x / 127;
       const v = y / 127;
-      const midU = (u - 0.5) * 12;
-      const veinU = (u - 0.5) * 5.4;
+      const midU = (u - 0.5) * 18;
+      const veinU = (u - 0.5) * 7.2;
       const mid = Math.exp(-(midU * midU));
-      const branch = Math.abs(Math.sin(v * 8.2 + seed)) > 0.84 ? Math.exp(-(veinU * veinU)) * (1 - mid) : 0;
-      const mottling = (fbm(x / 16, y / 16, seed, 3) - 0.5) * 22;
+      const lateral = Math.abs(Math.sin(v * (7.4 + hash(seed) * 3) + seed + (u - 0.5) * 2.4));
+      const branch = lateral > 0.78 ? Math.exp(-(veinU * veinU * 0.35)) * (1 - mid) * ((lateral - 0.78) / 0.22) : 0;
+      const fine = Math.abs(Math.sin((u * 18 + v * 9) + seed)) > 0.92 ? 0.35 : 0;
+      const mottling = (fbm(x / 14, y / 13, seed, 4) - 0.5) * 28;
+      const blotch = fbm(x / 22, y / 19, seed + 4, 3);
       const i = (y * 128 + x) * 4;
-      image.data[i] = clampByte(base[0] + mottling - mid * 28 - branch * 16);
-      image.data[i + 1] = clampByte(base[1] + mottling * 1.1 - mid * 22 - branch * 12);
-      image.data[i + 2] = clampByte(base[2] + mottling * 0.5 - mid * 10);
+      const vein = mid * 36 + branch * 22 + fine * 10;
+      image.data[i] = clampByte(base[0] + mottling - vein + (blotch - 0.5) * 16);
+      image.data[i + 1] = clampByte(base[1] + mottling * 1.05 - vein * 0.72 + (blotch - 0.5) * 12);
+      image.data[i + 2] = clampByte(base[2] + mottling * 0.45 - vein * 0.28);
       image.data[i + 3] = 255;
     }
   }
@@ -358,13 +382,16 @@ export function fireTexture(seed = 1): THREE.CanvasTexture | null {
       const fromBase = y / 255;
       const n = fbm(x / 13, y / 17, seed, 4);
       const breakUp = fbm(x / 7.5, y / 10, seed + 5, 3);
-      const nx = (x - 64 - lean * (1 - fromBase) - (n - 0.5) * 18) / 64;
-      const width = 0.22 + fromBase * 0.62 + (n - 0.5) * 0.22;
-      const edge = Math.abs(nx) / Math.max(0.08, width);
-      const body = Math.max(0, 1 - Math.pow(edge, 1.25));
-      const tipFade = Math.min(1, fromBase * 3.6 + 0.1);
-      let alpha = Math.pow(body, 0.95) * tipFade * (0.34 + breakUp * 0.66);
-      if (breakUp < 0.32 && fromBase < 0.78) alpha *= 0.3 + breakUp;
+      const nx = (x - 64 - lean * (1 - fromBase) - (n - 0.5) * 26) / 64;
+      const width = 0.16 + fromBase * 0.58 + (n - 0.5) * 0.3 + (breakUp - 0.5) * 0.18;
+      const edge = Math.abs(nx) / Math.max(0.06, width);
+      const body = Math.max(0, 1 - Math.pow(edge, 1.45));
+      const tipFade = Math.min(1, fromBase * 3.2 + 0.08);
+      const tongue = fbm(x / 5.5, y / 8.5, seed + 9, 3);
+      let alpha = Math.pow(body, 1.05) * tipFade * (0.22 + breakUp * 0.78);
+      if (breakUp < 0.38 && fromBase < 0.82) alpha *= 0.18 + breakUp;
+      if (tongue < 0.34 && fromBase < 0.7) alpha *= 0.25 + tongue;
+      if (fromBase < 0.18) alpha *= 0.35 + fromBase * 2.4;
       const heat = body * (0.22 + 0.78 * fromBase) * (0.72 + n * 0.28);
       let r = 196;
       let g = 26;
@@ -420,19 +447,23 @@ export function ashTexture(): THREE.CanvasTexture | null {
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  paintFbm(ctx, 128, 128, 1.7, (n) => [96 + n * 40, 90 + n * 34, 82 + n * 28]);
-  ctx.globalAlpha = 0.55;
-  for (let i = 0; i < 28; i += 1) {
-    ctx.fillStyle = hash(i) > 0.55 ? "#3a342e" : "#8a8176";
+  paintFbm(ctx, 128, 128, 1.7, (n, x, y) => {
+    const soot = fbm(x / 18, y / 16, 4.2, 3);
+    const ash = 78 + n * 46 - soot * 22;
+    return [ash, ash * 0.94, ash * 0.86];
+  });
+  ctx.globalAlpha = 0.62;
+  for (let i = 0; i < 36; i += 1) {
+    ctx.fillStyle = hash(i) > 0.48 ? "#2a2622" : hash(i) > 0.28 ? "#6a6258" : "#b0a89c";
     ctx.beginPath();
-    ctx.ellipse(hash(i * 2) * 128, hash(i * 4) * 128, 4 + hash(i) * 8, 3 + hash(i + 1) * 5, hash(i) * 3, 0, Math.PI * 2);
+    ctx.ellipse(hash(i * 2) * 128, hash(i * 4) * 128, 3 + hash(i) * 10, 2 + hash(i + 1) * 6, hash(i) * 3, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.globalAlpha = 0.9;
-  for (let i = 0; i < 18; i += 1) {
-    ctx.fillStyle = hash(i + 9) > 0.5 ? "#ff6a22" : "#c43a12";
+  ctx.globalAlpha = 0.95;
+  for (let i = 0; i < 26; i += 1) {
+    ctx.fillStyle = hash(i + 9) > 0.45 ? "#ff6a22" : hash(i + 3) > 0.5 ? "#ffb040" : "#c43a12";
     ctx.beginPath();
-    ctx.arc(36 + hash(i * 3) * 56, 36 + hash(i * 5) * 56, 1.4 + hash(i) * 2.4, 0, Math.PI * 2);
+    ctx.arc(28 + hash(i * 3) * 72, 28 + hash(i * 5) * 72, 1.2 + hash(i) * 2.8, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -446,23 +477,39 @@ export function weatheredMetalTexture(): THREE.CanvasTexture | null {
   if (!ctx) return null;
   paintFbm(ctx, 256, 256, 6.4, (n, x, y) => {
     const rust = fbm(x / 22, y / 22, 19, 4);
+    const soot = fbm(x / 14, y / 18, 8, 3);
+    const pit = fbm(x / 7, y / 8, 12, 2);
     const scratch = Math.abs(Math.sin(y * 0.4 + fbm(x / 30, y / 8, 3, 2) * 6));
-    let r = 62 + n * 28;
-    let g = 58 + n * 24;
-    let b = 54 + n * 20;
-    if (rust > 0.58) {
-      r = 118 + rust * 40;
-      g = 62 + rust * 18;
-      b = 32;
+    let r = 38 + n * 22 - soot * 14;
+    let g = 36 + n * 18 - soot * 12;
+    let b = 34 + n * 16 - soot * 10;
+    if (rust > 0.62) {
+      const k = (rust - 0.62) / 0.38;
+      r = lerp(r, 96 + rust * 28, k * 0.7);
+      g = lerp(g, 48 + rust * 12, k * 0.55);
+      b = lerp(b, 26, k * 0.5);
     }
-    if (scratch > 0.92) {
-      r += 28;
-      g += 24;
-      b += 20;
+    if (pit > 0.78) {
+      r -= 10;
+      g -= 10;
+      b -= 8;
+    }
+    if (scratch > 0.93) {
+      r += 18;
+      g += 16;
+      b += 14;
     }
     return [r, g, b];
   });
-  return textureFromCanvas(canvas, 2.2);
+  ctx.globalAlpha = 0.28;
+  ctx.fillStyle = "#1a1612";
+  for (let i = 0; i < 14; i += 1) {
+    ctx.beginPath();
+    ctx.ellipse(hash(i * 3) * 256, hash(i * 5) * 256, 18 + hash(i) * 36, 10 + hash(i + 2) * 22, hash(i) * 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  return textureFromCanvas(canvas, 2.4);
 }
 
 export function bowlInteriorTexture(): THREE.CanvasTexture | null {
@@ -471,10 +518,26 @@ export function bowlInteriorTexture(): THREE.CanvasTexture | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   paintFbm(ctx, 256, 256, 11.2, (n, x, y) => {
-    const soot = fbm(x / 18, y / 18, 5, 3);
-    return [48 + n * 30 - soot * 16, 40 + n * 22 - soot * 12, 34 + n * 16];
+    const soot = fbm(x / 16, y / 14, 5, 4);
+    const heat = fbm(x / 28, y / 22, 9, 3);
+    let r = 28 + n * 18 - soot * 12;
+    let g = 24 + n * 14 - soot * 10;
+    let b = 22 + n * 12 - soot * 8;
+    if (heat > 0.7) {
+      r += 18;
+      g += 6;
+    }
+    return [r, g, b];
   });
-  return textureFromCanvas(canvas, 1.6);
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = "#120e0c";
+  for (let i = 0; i < 18; i += 1) {
+    ctx.beginPath();
+    ctx.ellipse(hash(i * 4) * 256, 40 + hash(i * 6) * 180, 12 + hash(i) * 28, 20 + hash(i + 1) * 40, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  return textureFromCanvas(canvas, 1.8);
 }
 
 export function metalRoughnessTexture(): THREE.CanvasTexture | null {
