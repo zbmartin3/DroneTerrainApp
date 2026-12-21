@@ -10,7 +10,7 @@ import { exportStatusTone } from "../../shared/export-status.ts";
 import { terrainModelUrl } from "../../shared/job-id.ts";
 import type { Measurement } from "../../shared/measure.ts";
 import type { ViewerJob } from "../../shared/types.ts";
-import { designKindLabel } from "./design-layer.ts";
+import { designReadout } from "../../shared/design-readout.ts";
 import { TerrainSession, type DesignUpdate, type MeasureUpdate } from "./mount.ts";
 
 interface TerrainViewerProps {
@@ -339,10 +339,3 @@ function readout(measuring: boolean, count: number, reading: Measurement | null,
   return `3D ${meters(reading.distance3d)} · Horizontal ${meters(reading.horizontal)} · Elevation change ${meters(reading.elevationDelta)} · A ${meters(reading.elevationA)} · B ${meters(reading.elevationB)}`;
 }
 
-function designReadout(placeKind: DesignKind | null, selected: DesignObject | null, status: string | null): string {
-  if (placeKind !== null) return `Click the terrain to place a ${designKindLabel(placeKind).toLowerCase()}.`;
-  if (selected !== null) {
-    return `${designKindLabel(selected.kind)} selected. Drag to move it on the ground. Inspect for a close view, or use Site view to return.`;
-  }
-  return status ?? "Add a firepit, plant, or roof. The measured model stays unchanged.";
-}

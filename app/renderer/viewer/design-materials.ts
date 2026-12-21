@@ -5,11 +5,11 @@ function hash(seed: number): number {
   return x - Math.floor(x);
 }
 
-function makeCanvas(size: number): HTMLCanvasElement | null {
+function makeCanvas(width: number, height = width): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   return canvas;
 }
 
@@ -46,16 +46,43 @@ function fillNoise(
 }
 
 export function stoneTexture(seed: number): THREE.CanvasTexture | null {
-  const canvas = makeCanvas(128);
+  const canvas = makeCanvas(256);
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  fillNoise(ctx, 128, [112, 108, 102], 38, seed);
-  ctx.globalAlpha = 0.28;
-  for (let i = 0; i < 18; i += 1) {
-    ctx.fillStyle = hash(seed + i) > 0.5 ? "#6d6458" : "#cfc3b0";
+  fillNoise(ctx, 256, [138, 128, 114], 42, seed);
+  ctx.globalAlpha = 0.34;
+  for (let i = 0; i < 36; i += 1) {
+    const warm = hash(seed + i) > 0.45;
+    ctx.fillStyle = warm ? "#b7a48a" : "#6f675c";
     ctx.beginPath();
-    ctx.ellipse(hash(seed + i * 3) * 128, hash(seed + i * 5) * 128, 8 + hash(i) * 14, 5 + hash(i + 2) * 10, hash(i) * 3, 0, Math.PI * 2);
+    ctx.ellipse(
+      hash(seed + i * 3) * 256,
+      hash(seed + i * 5) * 256,
+      10 + hash(i) * 22,
+      6 + hash(i + 2) * 16,
+      hash(i) * 3,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+  ctx.globalAlpha = 0.45;
+  ctx.strokeStyle = "#5c564c";
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 14; i += 1) {
+    ctx.beginPath();
+    const x = hash(seed + i * 7) * 256;
+    const y = hash(seed + i * 9) * 256;
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + 18, y + 8, x + 34, y - 6);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.22;
+  for (let i = 0; i < 10; i += 1) {
+    ctx.fillStyle = hash(seed + i + 40) > 0.5 ? "#8a9a62" : "#cfc6b4";
+    ctx.beginPath();
+    ctx.ellipse(hash(seed + i * 11) * 256, hash(seed + i * 13) * 256, 7, 4, hash(i) * 2, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -63,22 +90,67 @@ export function stoneTexture(seed: number): THREE.CanvasTexture | null {
 }
 
 export function barkTexture(): THREE.CanvasTexture | null {
+  const canvas = makeCanvas(256);
+  if (!canvas) return null;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  fillNoise(ctx, 256, [98, 68, 42], 32, 4.2);
+  ctx.strokeStyle = "rgba(42, 26, 14, 0.62)";
+  ctx.lineWidth = 2.4;
+  for (let x = 8; x < 256; x += 11) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    for (let y = 0; y <= 256; y += 8) {
+      ctx.lineTo(x + Math.sin(y * 0.16 + x) * 3.2, y);
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(150, 112, 72, 0.28)";
+  ctx.lineWidth = 1;
+  for (let y = 10; y < 256; y += 18) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y + 3);
+    ctx.stroke();
+  }
+  return textureFromCanvas(canvas, 2);
+}
+
+export function cutWoodTexture(): THREE.CanvasTexture | null {
   const canvas = makeCanvas(128);
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  fillNoise(ctx, 128, [92, 62, 38], 28, 4.2);
-  ctx.strokeStyle = "rgba(48, 30, 18, 0.55)";
-  ctx.lineWidth = 2;
-  for (let x = 6; x < 128; x += 9) {
+  ctx.fillStyle = "#d7b07a";
+  ctx.fillRect(0, 0, 128, 128);
+  for (let r = 8; r < 62; r += 5) {
+    const shade = 150 + Math.floor(hash(r) * 40);
+    ctx.strokeStyle = `rgb(${shade + 30}, ${shade - 10}, ${shade - 50})`;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    for (let y = 0; y <= 128; y += 8) {
-      ctx.lineTo(x + Math.sin(y * 0.2 + x) * 2.4, y);
-    }
+    ctx.ellipse(64, 64, r, r * 0.92, 0.1, 0, Math.PI * 2);
     ctx.stroke();
   }
-  return textureFromCanvas(canvas, 2);
+  ctx.fillStyle = "#8a5a32";
+  ctx.beginPath();
+  ctx.arc(64, 64, 5, 0, Math.PI * 2);
+  ctx.fill();
+  return textureFromCanvas(canvas, 1);
+}
+
+export function charTexture(): THREE.CanvasTexture | null {
+  const canvas = makeCanvas(128);
+  if (!canvas) return null;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  fillNoise(ctx, 128, [28, 22, 18], 18, 8.8);
+  ctx.globalAlpha = 0.4;
+  for (let i = 0; i < 20; i += 1) {
+    ctx.fillStyle = hash(i) > 0.5 ? "#3a2418" : "#1a1410";
+    ctx.fillRect(hash(i * 2) * 128, hash(i * 3) * 128, 10, 18);
+  }
+  ctx.globalAlpha = 1;
+  return textureFromCanvas(canvas, 1);
 }
 
 export function leafTexture(): THREE.CanvasTexture | null {
@@ -86,9 +158,9 @@ export function leafTexture(): THREE.CanvasTexture | null {
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  fillNoise(ctx, 128, [46, 112, 42], 36, 9.1);
+  fillNoise(ctx, 128, [52, 118, 46], 36, 9.1);
   for (let i = 0; i < 40; i += 1) {
-    ctx.fillStyle = hash(i + 20) > 0.5 ? "rgba(78, 150, 52, 0.55)" : "rgba(28, 78, 30, 0.45)";
+    ctx.fillStyle = hash(i + 20) > 0.5 ? "rgba(92, 158, 58, 0.55)" : "rgba(28, 78, 30, 0.45)";
     ctx.beginPath();
     ctx.ellipse(hash(i * 2) * 128, hash(i * 3.3) * 128, 7, 3.2, hash(i) * 4, 0, Math.PI * 2);
     ctx.fill();
@@ -96,12 +168,96 @@ export function leafTexture(): THREE.CanvasTexture | null {
   return textureFromCanvas(canvas, 2);
 }
 
-export function ashTexture(): THREE.CanvasTexture | null {
-  const canvas = makeCanvas(64);
+export function leafCardTexture(seed: number): THREE.CanvasTexture | null {
+  const canvas = makeCanvas(128);
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  fillNoise(ctx, 64, [62, 58, 54], 30, 1.7);
+  ctx.clearRect(0, 0, 128, 128);
+  const greens = ["#3f8a34", "#2f6e2c", "#5aa043", "#6eae4a", "#245c28", "#4c9338"];
+  for (let i = 0; i < 7; i += 1) {
+    const cx = 28 + hash(seed + i * 3) * 72;
+    const cy = 24 + hash(seed + i * 5) * 80;
+    const rx = 10 + hash(seed + i) * 12;
+    const ry = 18 + hash(seed + i + 2) * 16;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(hash(seed + i * 7) * Math.PI);
+    ctx.fillStyle = greens[Math.floor(hash(seed + i * 11) * greens.length)] ?? "#3f8a34";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(20, 48, 18, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, -ry + 2);
+    ctx.lineTo(0, ry - 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function fireTexture(): THREE.CanvasTexture | null {
+  const canvas = makeCanvas(128, 256);
+  if (!canvas) return null;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 128, 256);
+  const gradient = ctx.createLinearGradient(64, 250, 64, 8);
+  gradient.addColorStop(0, "rgba(255, 90, 16, 0)");
+  gradient.addColorStop(0.12, "rgba(255, 78, 12, 0.85)");
+  gradient.addColorStop(0.38, "rgba(255, 146, 28, 0.92)");
+  gradient.addColorStop(0.68, "rgba(255, 214, 84, 0.8)");
+  gradient.addColorStop(0.88, "rgba(255, 246, 196, 0.45)");
+  gradient.addColorStop(1, "rgba(255, 255, 230, 0)");
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.moveTo(64, 8);
+  ctx.bezierCurveTo(92, 48, 118, 92, 108, 150);
+  ctx.bezierCurveTo(102, 196, 86, 236, 64, 250);
+  ctx.bezierCurveTo(42, 236, 26, 196, 20, 150);
+  ctx.bezierCurveTo(10, 92, 36, 48, 64, 8);
+  ctx.fill();
+  ctx.globalCompositeOperation = "lighter";
+  const core = ctx.createRadialGradient(64, 168, 4, 64, 150, 46);
+  core.addColorStop(0, "rgba(255, 252, 220, 0.95)");
+  core.addColorStop(0.45, "rgba(255, 196, 64, 0.55)");
+  core.addColorStop(1, "rgba(255, 90, 16, 0)");
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.ellipse(64, 158, 28, 62, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function ashTexture(): THREE.CanvasTexture | null {
+  const canvas = makeCanvas(128);
+  if (!canvas) return null;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  fillNoise(ctx, 128, [118, 112, 104], 28, 1.7);
+  ctx.globalAlpha = 0.55;
+  for (let i = 0; i < 28; i += 1) {
+    ctx.fillStyle = hash(i) > 0.55 ? "#3a342e" : "#8a8176";
+    ctx.beginPath();
+    ctx.ellipse(hash(i * 2) * 128, hash(i * 4) * 128, 4 + hash(i) * 8, 3 + hash(i + 1) * 5, hash(i) * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 0.8;
+  for (let i = 0; i < 16; i += 1) {
+    ctx.fillStyle = hash(i + 9) > 0.5 ? "#ff6a22" : "#c43a12";
+    ctx.beginPath();
+    ctx.arc(40 + hash(i * 3) * 48, 40 + hash(i * 5) * 48, 1.4 + hash(i) * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   return textureFromCanvas(canvas, 1);
 }
 
@@ -110,7 +266,7 @@ export function metalTexture(): THREE.CanvasTexture | null {
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  fillNoise(ctx, 64, [42, 40, 38], 16, 6.4);
+  fillNoise(ctx, 64, [78, 74, 70], 18, 6.4);
   return textureFromCanvas(canvas, 1);
 }
 
@@ -158,8 +314,8 @@ export function contactShadowTexture(): THREE.CanvasTexture | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const gradient = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  gradient.addColorStop(0, "rgba(0,0,0,0.55)");
-  gradient.addColorStop(0.55, "rgba(0,0,0,0.22)");
+  gradient.addColorStop(0, "rgba(0,0,0,0.62)");
+  gradient.addColorStop(0.55, "rgba(0,0,0,0.26)");
   gradient.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 64, 64);

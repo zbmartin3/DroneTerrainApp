@@ -14,10 +14,14 @@ import {
   footprintSamples,
   heightOnGround,
   heightOnSeat,
+  roofPostLength,
+  roofPostOffsets,
+  sampleGroundNear,
   seatOnGround,
   snapToGround,
   type GroundTriangle,
 } from "../shared/design-ground.ts";
+import { designReadout } from "../shared/design-readout.ts";
 
 const jobId = "bea5773e-c945-48b2-bed7-3ac20c7088e2";
 
@@ -162,4 +166,45 @@ test("W2 seating tilts the footprint onto a slope instead of using only the cent
   ]);
   assert.ok(plane);
   assert.equal(seatOnGround(0, 0, "plant", 1, 0, () => null), null);
+});
+
+test("W1 roof posts reach a slope even when a footprint sample misses the mesh", () => {
+  const slope = Math.tan((27.8 * Math.PI) / 180);
+  const sampleY = (x: number, z: number): number | null => {
+    if (Math.hypot(x - 1.6, z - 1.2) < 0.05) return null;
+    return slope * z;
+  };
+  const nearby = sampleGroundNear(1.6, 1.2, sampleY);
+  assert.ok(nearby !== null);
+  const seat = seatOnGround(0, 0, "roof", 1, 0, sampleY);
+  assert.ok(seat);
+  if (!seat) return;
+  const tiltDeg = (Math.atan(Math.hypot(seat.slopeX, seat.slopeZ)) * 180) / Math.PI;
+  assert.ok(tiltDeg > 24, `roof tilt ${tiltDeg} should follow the 27.8 deg slope`);
+  for (const post of roofPostOffsets(1)) {
+    const terrain = slope * post.dz;
+    const seated = heightOnSeat(seat, post.dx, post.dz);
+    const groundLocalY = terrain - seated;
+    const length = roofPostLength(2.2, groundLocalY);
+    const postBottom = seated + groundLocalY;
+    assert.ok(Math.abs(postBottom - terrain) < 1e-9);
+    assert.ok(length >= 2.2 - 0.08);
+  }
+});
+
+test("W2 refused overlay save stays visible while an object is selected", () => {
+  const selected = {
+    id: "11111111-1111-4111-8111-111111111111",
+    kind: "plant" as const,
+    x: 0,
+    y: 0,
+    z: 0,
+    rotation_y: 0,
+    scale: 1,
+  };
+  const refused = designReadout(null, selected, "The design overlay could not be saved.");
+  assert.equal(refused, "The design overlay could not be saved.");
+  assert.equal(refused.includes("Plant selected"), false);
+  const ok = designReadout(null, selected, "1 design object saved.");
+  assert.match(ok, /Plant selected/);
 });

@@ -106,23 +106,32 @@ export interface FootprintSample {
 
 const FLAT_SEAT: GroundSeat = { y: 0, pitch: 0, roll: 0, slopeX: 0, slopeZ: 0 };
 
+/** Roof posts sit just inside the deck, in unscaled meters. */
+export function roofPostOffsets(scale: number): FootprintSample[] {
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const hx = (ROOF_WIDTH_M / 2 - 0.12) * safeScale;
+  const hz = (ROOF_DEPTH_M / 2 - 0.12) * safeScale;
+  return [
+    { dx: -hx, dz: -hz },
+    { dx: hx, dz: -hz },
+    { dx: -hx, dz: hz },
+    { dx: hx, dz: hz },
+  ];
+}
+
 /** Horizontal offsets, in unscaled meters, covering the object's footprint. */
 export function footprintSamples(kind: DesignKind, scale: number): FootprintSample[] {
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
   if (kind === "roof") {
     const hx = (ROOF_WIDTH_M * safeScale) / 2;
     const hz = (ROOF_DEPTH_M * safeScale) / 2;
-    return [
-      { dx: 0, dz: 0 },
-      { dx: hx, dz: hz },
-      { dx: hx, dz: -hz },
-      { dx: -hx, dz: hz },
-      { dx: -hx, dz: -hz },
-      { dx: hx, dz: 0 },
-      { dx: -hx, dz: 0 },
-      { dx: 0, dz: hz },
-      { dx: 0, dz: -hz },
-    ];
+    const samples: FootprintSample[] = [{ dx: 0, dz: 0 }, ...roofPostOffsets(safeScale)];
+    for (const dx of [-hx, -hx / 2, 0, hx / 2, hx]) {
+      for (const dz of [-hz, -hz / 2, 0, hz / 2, hz]) {
+        samples.push({ dx, dz });
+      }
+    }
+    return samples;
   }
   const radius = (kind === "firepit" ? FIREPIT_RADIUS_M : PLANT_FOOTPRINT_RADIUS_M) * safeScale;
   const samples: FootprintSample[] = [{ dx: 0, dz: 0 }];
@@ -236,7 +245,7 @@ export function seatOnGround(
     const offset = rotateYaw(sample.dx, sample.dz, yaw);
     const sampleX = x + offset.dx;
     const sampleZ = z + offset.dz;
-    const y = sampleY(sampleX, sampleZ);
+    const y = kind === "roof" ? sampleGroundNear(sampleX, sampleZ, sampleY) : sampleY(sampleX, sampleZ);
     if (y === null || !Number.isFinite(y)) continue;
     hits.push({ x: offset.dx, y, z: offset.dz });
   }
@@ -248,4 +257,32 @@ export function seatOnGround(
   const plane = fitGroundPlane(hits);
   if (plane === null) return null;
   return seatFromPlane(plane);
+}
+
+/** Sample the surface, then a short neighborhood when the mesh has a hole. */
+export function sampleGroundNear(
+  x: number,
+  z: number,
+  sampleY: (sampleX: number, sampleZ: number) => number | null,
+): number | null {
+  const direct = sampleY(x, z);
+  if (direct !== null && Number.isFinite(direct)) return direct;
+  for (const radius of [0.18, 0.36, 0.6, 0.9]) {
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * Math.PI * 2;
+      const y = sampleY(x + Math.cos(angle) * radius, z + Math.sin(angle) * radius);
+      if (y !== null && Number.isFinite(y)) return y;
+    }
+  }
+  return null;
+}
+
+/**
+ * Local post length so a roof post reaches the terrain under its foot.
+ * `groundLocalY` is the terrain height in the roof group's local frame.
+ */
+export function roofPostLength(baseHeight: number, groundLocalY: number): number {
+  if (!Number.isFinite(baseHeight) || baseHeight <= 0) return 0.4;
+  if (!Number.isFinite(groundLocalY)) return baseHeight;
+  return Math.max(0.35, baseHeight - groundLocalY);
 }

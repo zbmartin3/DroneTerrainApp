@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
 import type { GroundSeat } from "../../shared/design-ground.ts";
+import { roofPostLength } from "../../shared/design-ground.ts";
 import {
   FIREPIT_RADIUS_M,
   PLANT_CANOPY_RADIUS_M,
@@ -10,10 +11,15 @@ import {
   type DesignKind,
   type DesignObject,
 } from "../../shared/design-overlay.ts";
+import { designKindLabel } from "../../shared/design-readout.ts";
 import {
   ashTexture,
   barkTexture,
+  charTexture,
   contactShadowTexture,
+  cutWoodTexture,
+  fireTexture,
+  leafCardTexture,
   leafTexture,
   metalTexture,
   shingleTexture,
@@ -24,6 +30,10 @@ import {
 
 export const DESIGN_OBJECT_NAME = "design-object";
 export const DESIGN_MARKER_NAME = "design-ground-marker";
+export const DESIGN_ROOF_POST_NAME = "design-roof-post";
+export { designKindLabel };
+
+const ROOF_POST_HEIGHT = ROOF_HEIGHT_M - 0.35;
 
 function hash(seed: number): number {
   const x = Math.sin(seed * 91.7 + 17.3) * 23421.631;
@@ -48,12 +58,16 @@ function addMesh(
   return mesh;
 }
 
-function stoneGeometry(seed: number, radius: number): THREE.BufferGeometry {
-  const geometry = new THREE.DodecahedronGeometry(radius, 0);
+function fieldstoneGeometry(seed: number, radius: number): THREE.BufferGeometry {
+  const geometry = new THREE.SphereGeometry(radius, 12, 9);
   const position = geometry.getAttribute("position");
   for (let i = 0; i < position.count; i += 1) {
-    const jitter = 0.78 + hash(seed + i) * 0.4;
-    position.setXYZ(i, position.getX(i) * jitter, position.getY(i) * (0.7 + hash(seed + i + 9) * 0.35), position.getZ(i) * jitter);
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const lump = 0.86 + hash(seed + i * 1.7) * 0.22;
+    const flatten = y < 0 ? 0.7 : 0.92;
+    position.setXYZ(i, x * lump, y * flatten * (0.9 + hash(seed + i + 4) * 0.16), z * (0.88 + hash(seed + i + 8) * 0.2));
   }
   position.needsUpdate = true;
   geometry.computeVertexNormals();
@@ -121,99 +135,174 @@ export function setDesignMarkersVisible(root: THREE.Object3D, visible: boolean):
   });
 }
 
+function addLog(
+  group: THREE.Group,
+  bark: THREE.Material,
+  cut: THREE.Material,
+  char: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  length: number,
+  radiusA: number,
+  radiusB: number,
+): void {
+  const log = addMesh(group, new THREE.CylinderGeometry(radiusA, radiusB, length, 12), bark, [x, y, z], [
+    Math.PI / 2,
+    yaw,
+    0.12 + hash(x + z) * 0.16,
+  ]);
+  log.userData.log = true;
+  const dirX = Math.sin(yaw);
+  const dirZ = Math.cos(yaw);
+  const half = length / 2;
+  addMesh(group, new THREE.CircleGeometry(radiusA * 0.96, 12), cut, [x + dirX * half, y, z + dirZ * half], [0, yaw, 0]);
+  addMesh(group, new THREE.CircleGeometry(radiusB * 0.96, 12), cut, [x - dirX * half, y, z - dirZ * half], [
+    0,
+    yaw + Math.PI,
+    0,
+  ]);
+  const charLen = length * 0.38;
+  addMesh(
+    group,
+    new THREE.CylinderGeometry(radiusA * 1.02, radiusB * 0.92, charLen, 10),
+    char,
+    [x - dirX * (half - charLen / 2) * 0.15, y + 0.005, z - dirZ * (half - charLen / 2) * 0.15],
+    [Math.PI / 2, yaw, 0.12],
+  );
+}
+
+function flameMaterial(map: THREE.Texture | null, color: number, opacity: number): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    map: map ?? undefined,
+    color: map ? 0xffffff : color,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
+function addFlameTongue(
+  group: THREE.Group,
+  material: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  width: number,
+  height: number,
+  tilt: number,
+): THREE.Mesh {
+  const tongue = addMesh(group, new THREE.PlaneGeometry(width, height), material, [x, y, z], [tilt, yaw, 0]);
+  tongue.castShadow = false;
+  tongue.receiveShadow = false;
+  tongue.userData.flame = true;
+  return tongue;
+}
+
 function firepit(): THREE.Group {
   const group = new THREE.Group();
-  const stoneMaps = [stoneTexture(1.1), stoneTexture(2.4), stoneTexture(3.8)];
+  const stoneMaps = [stoneTexture(1.1), stoneTexture(2.4), stoneTexture(3.8), stoneTexture(5.2)];
+  const stoneColors = [0xc2b39a, 0xa89880, 0x8f8474, 0xb7a48c];
   const stones = stoneMaps.map((map, index) => {
-    const material = standardMap(map, index === 1 ? 0x8d8680 : 0x6f6a64, { roughness: 0.94, metalness: 0.02 });
-    material.color.set(index === 1 ? 0x9a948c : 0x7a756e);
+    const material = standardMap(map, stoneColors[index] ?? 0xa89880, { roughness: 0.92, metalness: 0.02 });
+    if (!map) material.color.set(stoneColors[index] ?? 0xa89880);
     return material;
   });
-  const ringRadius = FIREPIT_RADIUS_M - 0.08;
-  for (let i = 0; i < 16; i += 1) {
-    const angle = (i / 16) * Math.PI * 2;
-    const radius = 0.095 + hash(i + 3) * 0.03;
+  const ringRadius = FIREPIT_RADIUS_M - 0.1;
+  for (let i = 0; i < 13; i += 1) {
+    const angle = (i / 13) * Math.PI * 2 + hash(i) * 0.08;
+    const radius = 0.1 + hash(i + 3) * 0.055;
+    const gap = 0.012 + hash(i + 6) * 0.02;
     addMesh(
       group,
-      stoneGeometry(i + 1, radius),
+      fieldstoneGeometry(i + 1, radius),
       stones[i % stones.length] ?? stones[0]!,
-      [Math.cos(angle) * ringRadius, 0.09 + hash(i) * 0.03, Math.sin(angle) * ringRadius],
-      [hash(i) * 0.6, angle, hash(i + 4) * 0.5],
+      [Math.cos(angle) * (ringRadius + gap), radius * 0.62, Math.sin(angle) * (ringRadius + gap)],
+      [hash(i) * 0.5, angle, hash(i + 4) * 0.4],
     );
   }
-  for (let i = 0; i < 12; i += 1) {
-    const angle = (i / 12) * Math.PI * 2 + 0.18;
-    const radius = 0.08 + hash(i + 20) * 0.025;
+  for (let i = 0; i < 9; i += 1) {
+    const angle = (i / 9) * Math.PI * 2 + 0.22;
+    const radius = 0.07 + hash(i + 20) * 0.035;
     addMesh(
       group,
-      stoneGeometry(i + 40, radius),
+      fieldstoneGeometry(i + 40, radius),
       stones[(i + 1) % stones.length] ?? stones[0]!,
-      [Math.cos(angle) * (ringRadius - 0.02), 0.22, Math.sin(angle) * (ringRadius - 0.02)],
-      [0.2, angle, 0.15],
+      [Math.cos(angle) * (ringRadius - 0.03), 0.2 + hash(i) * 0.03, Math.sin(angle) * (ringRadius - 0.03)],
+      [0.15, angle, 0.12],
     );
   }
 
-  const metal = standardMap(metalTexture(), 0x1c1b1a, { roughness: 0.42, metalness: 0.78 });
-  metal.color.set(0x2a2826);
-  addMesh(group, new THREE.CylinderGeometry(0.4, 0.44, 0.18, 28, 1, true), metal, [0, 0.17, 0]);
-  addMesh(group, new THREE.TorusGeometry(0.43, 0.025, 8, 28), metal, [0, 0.26, 0], [Math.PI / 2, 0, 0]);
-  addMesh(group, new THREE.CircleGeometry(0.4, 28), standardMap(ashTexture(), 0x4a453f, { roughness: 1 }), [0, 0.1, 0], [-Math.PI / 2, 0, 0]);
+  const metal = standardMap(metalTexture(), 0x4a4642, { roughness: 0.48, metalness: 0.62 });
+  if (!metal.map) metal.color.set(0x5a554e);
+  const inner = standardMap(metalTexture(), 0x8a8176, { roughness: 0.7, metalness: 0.28, side: THREE.DoubleSide });
+  if (!inner.map) inner.color.set(0x8a8176);
+  addMesh(group, new THREE.CylinderGeometry(0.4, 0.44, 0.2, 28, 1, true), metal, [0, 0.16, 0]);
+  addMesh(group, new THREE.CylinderGeometry(0.385, 0.4, 0.18, 28, 1, true), inner, [0, 0.17, 0]);
+  const rim = addMesh(group, new THREE.TorusGeometry(0.43, 0.028, 10, 32), metal, [0, 0.27, 0], [Math.PI / 2, 0, 0]);
+  rim.castShadow = true;
+  const ash = standardMap(ashTexture(), 0x8a8176, { roughness: 1 });
+  if (!ash.map) ash.color.set(0x9a9186);
+  addMesh(group, new THREE.CircleGeometry(0.385, 28), ash, [0, 0.12, 0], [-Math.PI / 2, 0, 0]);
+  addMesh(group, new THREE.CircleGeometry(0.4, 28), ash, [0, 0.07, 0], [-Math.PI / 2, 0, 0]);
 
-  const bark = standardMap(barkTexture(), 0x5a3a22, { roughness: 0.88 });
-  const logs: Array<readonly [number, number, number, number]> = [
-    [0.18, 0.16, 0.04, 0.4],
-    [-0.16, 0.15, -0.06, 1.3],
-    [0.02, 0.17, 0.14, 2.1],
-    [-0.04, 0.2, -0.12, 0.7],
-  ];
-  for (const [x, y, z, yaw] of logs) {
-    addMesh(group, new THREE.CylinderGeometry(0.035, 0.042, 0.38, 8), bark, [x, y, z], [Math.PI / 2, yaw, 0.2]);
+  const emberMat = new THREE.MeshStandardMaterial({
+    color: 0xff6a22,
+    emissive: 0xff4a10,
+    emissiveIntensity: 2.6,
+    roughness: 0.45,
+  });
+  for (let i = 0; i < 11; i += 1) {
+    const angle = hash(i + 2) * Math.PI * 2;
+    const reach = hash(i + 5) * 0.22;
+    const ember = addMesh(
+      group,
+      new THREE.SphereGeometry(0.018 + hash(i) * 0.016, 7, 6),
+      emberMat,
+      [Math.cos(angle) * reach, 0.135, Math.sin(angle) * reach],
+    );
+    ember.castShadow = false;
+    ember.userData.ember = true;
   }
 
-  const flameMat = new THREE.MeshStandardMaterial({
-    color: 0xff9a32,
-    emissive: 0xff5a10,
-    emissiveIntensity: 2.1,
-    roughness: 0.28,
-    metalness: 0,
-    transparent: true,
-    opacity: 0.92,
-  });
-  const flame = addMesh(group, new THREE.ConeGeometry(0.13, 0.52, 10), flameMat, [0, 0.52, 0]);
-  flame.castShadow = false;
-  flame.userData.flame = true;
-  const flameInner = addMesh(
-    group,
-    new THREE.ConeGeometry(0.07, 0.34, 8),
-    new THREE.MeshStandardMaterial({
-      color: 0xfff4c2,
-      emissive: 0xffd36a,
-      emissiveIntensity: 2.4,
-      transparent: true,
-      opacity: 0.95,
-      roughness: 0.22,
-    }),
-    [0.02, 0.48, -0.01],
-  );
-  flameInner.castShadow = false;
-  flameInner.userData.flame = true;
-  const flameSide = addMesh(
-    group,
-    new THREE.ConeGeometry(0.08, 0.36, 8),
-    flameMat.clone(),
-    [-0.05, 0.46, 0.04],
-    [0.18, 0.4, -0.12],
-  );
-  flameSide.castShadow = false;
-  flameSide.userData.flame = true;
+  const bark = standardMap(barkTexture(), 0x6a4528, { roughness: 0.9 });
+  if (!bark.map) bark.color.set(0x6a4528);
+  const cut = standardMap(cutWoodTexture(), 0xd7b07a, { roughness: 0.7, side: THREE.DoubleSide });
+  if (!cut.map) cut.color.set(0xd7b07a);
+  const char = standardMap(charTexture(), 0x1c1612, { roughness: 0.95 });
+  if (!char.map) char.color.set(0x1c1612);
+  addLog(group, bark, cut, char, 0.16, 0.17, 0.05, 0.35, 0.42, 0.032, 0.044);
+  addLog(group, bark, cut, char, -0.15, 0.16, -0.04, 1.25, 0.4, 0.03, 0.04);
+  addLog(group, bark, cut, char, 0.03, 0.18, 0.13, 2.05, 0.36, 0.028, 0.038);
+  addLog(group, bark, cut, char, -0.02, 0.2, -0.12, 0.72, 0.34, 0.026, 0.036);
 
-  const light = new THREE.PointLight(0xff8a32, 4.2, 6.4, 2);
-  light.position.set(0, 0.48, 0);
+  const fireMap = fireTexture();
+  const outer = flameMaterial(fireMap, 0xff7a22, 0.88);
+  const mid = flameMaterial(fireMap, 0xffc14a, 0.8);
+  const core = flameMaterial(fireMap, 0xfff4c8, 0.95);
+  addFlameTongue(group, outer, 0.01, 0.46, 0.0, 0.1, 0.28, 0.58, 0.04);
+  addFlameTongue(group, outer, -0.02, 0.44, 0.02, 1.15, 0.24, 0.5, -0.08);
+  addFlameTongue(group, mid, 0.04, 0.42, -0.03, 0.55, 0.18, 0.42, 0.12);
+  addFlameTongue(group, mid, -0.05, 0.4, 0.03, 1.7, 0.16, 0.38, -0.1);
+  addFlameTongue(group, mid, 0.0, 0.48, 0.01, 2.4, 0.14, 0.46, 0.02);
+  addFlameTongue(group, core, 0.01, 0.38, 0.0, 0.3, 0.1, 0.3, 0);
+  addFlameTongue(group, core, -0.01, 0.37, 0.01, 1.4, 0.08, 0.26, 0.04);
+
+  const light = new THREE.PointLight(0xff8a32, 6.4, 8.2, 2);
+  light.position.set(0, 0.42, 0);
   light.castShadow = false;
   light.userData.fireLight = true;
   group.add(light);
+  const fill = new THREE.PointLight(0xffc078, 1.8, 4.4, 2);
+  fill.position.set(0, 0.22, 0);
+  fill.userData.fireLight = true;
+  group.add(fill);
 
-  addContactShadow(group, FIREPIT_RADIUS_M + 0.18);
+  addContactShadow(group, FIREPIT_RADIUS_M + 0.22);
   addGroundMarker(group, FIREPIT_RADIUS_M);
   return group;
 }
@@ -221,41 +310,61 @@ function firepit(): THREE.Group {
 function plant(): THREE.Group {
   const group = new THREE.Group();
   const bark = standardMap(barkTexture(), 0x5a3a22, { roughness: 0.92 });
-  bark.color.set(0x6b4428);
-  const leaves = standardMap(leafTexture(), 0x2f7a32, { roughness: 0.68 });
-  leaves.color.set(0x3f9a3c);
-  addMesh(group, new THREE.CylinderGeometry(0.05, 0.08, 1.2, 9), bark, [0, 0.6, 0]);
-  addMesh(group, new THREE.CylinderGeometry(0.03, 0.045, 0.62, 7), bark, [0.2, 1.18, 0.05], [0.1, 0, -0.85]);
-  addMesh(group, new THREE.CylinderGeometry(0.028, 0.04, 0.55, 7), bark, [-0.18, 1.16, -0.08], [0.15, 0.5, 0.9]);
-  addMesh(group, new THREE.CylinderGeometry(0.024, 0.034, 0.48, 7), bark, [0.04, 1.32, 0.2], [-0.75, 0.15, 0.12]);
-
-  const canopy: Array<readonly [number, number, number, number, number, number]> = [
-    [0.02, 1.78, 0.02, 0.62, 0.42, 0.58],
-    [0.42, 1.58, 0.14, 0.4, 0.28, 0.36],
-    [-0.4, 1.56, -0.12, 0.38, 0.27, 0.35],
-    [0.1, 1.62, -0.4, 0.34, 0.24, 0.32],
-    [-0.08, 1.98, 0.2, 0.36, 0.26, 0.34],
-    [0.26, 1.86, -0.2, 0.3, 0.22, 0.28],
-    [-0.22, 1.84, 0.22, 0.28, 0.2, 0.26],
+  if (!bark.map) bark.color.set(0x6b4428);
+  addMesh(group, new THREE.CylinderGeometry(0.045, 0.085, 1.28, 10), bark, [0, 0.64, 0]);
+  addMesh(group, new THREE.CylinderGeometry(0.07, 0.1, 0.12, 8), bark, [0, 0.06, 0]);
+  const branches: Array<readonly [number, number, number, number, number, number, number]> = [
+    [0.22, 1.22, 0.04, 0.12, 0, -0.82, 0.7],
+    [-0.2, 1.18, -0.08, 0.16, 0.45, 0.88, 0.64],
+    [0.05, 1.38, 0.22, -0.78, 0.12, 0.1, 0.58],
+    [-0.06, 1.42, -0.2, 0.72, -0.2, -0.08, 0.52],
+    [0.16, 1.52, -0.12, 0.2, 0.6, -0.7, 0.46],
+    [-0.14, 1.58, 0.14, -0.15, -0.5, 0.75, 0.44],
   ];
-  for (const [x, y, z, sx, sy, sz] of canopy) {
-    const geometry = new THREE.IcosahedronGeometry(1, 1);
-    const mesh = addMesh(group, geometry, leaves, [x, y, z], [hash(x + 2) * 0.8, hash(z + 3), hash(x) * 0.4], [sx, sy, sz]);
-    mesh.castShadow = true;
+  for (const [x, y, z, rx, ry, rz, len] of branches) {
+    addMesh(group, new THREE.CylinderGeometry(0.012, 0.026, len, 7), bark, [x, y, z], [rx, ry, rz]);
   }
-  const leafCard = leaves.clone();
-  leafCard.side = THREE.DoubleSide;
-  for (let i = 0; i < 18; i += 1) {
-    const angle = (i / 18) * Math.PI * 2;
-    const reach = 0.28 + hash(i + 8) * 0.38;
+
+  const leafMaps = [leafCardTexture(1.2), leafCardTexture(2.8), leafCardTexture(4.1)];
+  const greens = [0x3f8f36, 0x2f6e2c, 0x5aa043, 0x6eae4a, 0x245c28, 0x4c9338];
+  const leafMats = greens.map((color, index) => {
+    const map = leafMaps[index % leafMaps.length] ?? leafTexture();
+    const material = new THREE.MeshStandardMaterial({
+      map: map ?? undefined,
+      color: map ? 0xffffff : color,
+      roughness: 0.62,
+      metalness: 0,
+      side: THREE.DoubleSide,
+      transparent: true,
+      alphaTest: 0.28,
+      depthWrite: true,
+    });
+    if (map) material.color.set(color);
+    return material;
+  });
+
+  for (let i = 0; i < 64; i += 1) {
+    const angle = hash(i + 1) * Math.PI * 2;
+    const reach = 0.12 + hash(i + 4) * 0.62;
+    const y = 1.28 + hash(i + 7) * 0.92;
     const leaf = addMesh(
       group,
-      new THREE.PlaneGeometry(0.34 + hash(i) * 0.14, 0.18 + hash(i + 2) * 0.08),
-      leafCard,
-      [Math.cos(angle) * reach, 1.55 + hash(i + 4) * 0.5, Math.sin(angle) * reach],
-      [0.4 + hash(i) * 0.8, angle, 0.3],
+      new THREE.PlaneGeometry(0.22 + hash(i) * 0.16, 0.28 + hash(i + 2) * 0.14),
+      leafMats[i % leafMats.length] ?? leafMats[0]!,
+      [Math.cos(angle) * reach, y, Math.sin(angle) * reach],
+      [0.35 + hash(i) * 1.1, angle + hash(i + 3), 0.2 + hash(i + 5) * 0.8],
     );
     leaf.castShadow = true;
+  }
+  for (let i = 0; i < 18; i += 1) {
+    const angle = (i / 18) * Math.PI * 2;
+    addMesh(
+      group,
+      new THREE.PlaneGeometry(0.18, 0.24),
+      leafMats[(i + 2) % leafMats.length] ?? leafMats[0]!,
+      [Math.cos(angle) * 0.18, 1.18 + hash(i) * 0.2, Math.sin(angle) * 0.18],
+      [0.8, angle, 0.3],
+    );
   }
 
   addContactShadow(group, PLANT_CANOPY_RADIUS_M * 0.7);
@@ -277,7 +386,12 @@ function roof(): THREE.Group {
     [hx, hz],
   ];
   for (const [x, z] of posts) {
-    addMesh(group, new THREE.BoxGeometry(0.12, ROOF_HEIGHT_M - 0.35, 0.12), wood, [x, (ROOF_HEIGHT_M - 0.35) / 2, z]);
+    const post = addMesh(group, new THREE.BoxGeometry(0.12, ROOF_POST_HEIGHT, 0.12), wood, [x, ROOF_POST_HEIGHT / 2, z]);
+    post.name = DESIGN_ROOF_POST_NAME;
+    post.userData.roofPost = true;
+    post.userData.postX = x;
+    post.userData.postZ = z;
+    post.userData.baseHeight = ROOF_POST_HEIGHT;
   }
   addMesh(group, new THREE.BoxGeometry(ROOF_WIDTH_M - 0.08, 0.1, 0.1), wood, [0, ROOF_HEIGHT_M - 0.38, -hz]);
   addMesh(group, new THREE.BoxGeometry(ROOF_WIDTH_M - 0.08, 0.1, 0.1), wood, [0, ROOF_HEIGHT_M - 0.38, hz]);
@@ -326,6 +440,34 @@ export function applyDesignTransform(group: THREE.Object3D, record: DesignObject
   if (seat) group.userData.seat = seat;
 }
 
+/** Stretch each roof post so its foot meets the sampled terrain. */
+export function seatRoofPosts(
+  group: THREE.Object3D,
+  overlay: THREE.Object3D,
+  sampleY: (x: number, z: number) => number | null,
+): void {
+  group.updateMatrixWorld(true);
+  overlay.updateMatrixWorld(true);
+  group.traverse((child) => {
+    if (!(child instanceof THREE.Mesh) || child.userData.roofPost !== true) return;
+    const baseHeight = typeof child.userData.baseHeight === "number" ? child.userData.baseHeight : ROOF_POST_HEIGHT;
+    const postX = typeof child.userData.postX === "number" ? child.userData.postX : child.position.x;
+    const postZ = typeof child.userData.postZ === "number" ? child.userData.postZ : child.position.z;
+    child.scale.set(1, 1, 1);
+    child.position.set(postX, baseHeight / 2, postZ);
+    child.updateMatrixWorld(true);
+    const bottomWorld = child.localToWorld(new THREE.Vector3(0, -baseHeight / 2, 0));
+    const overlayLocal = overlay.worldToLocal(bottomWorld.clone());
+    const groundY = sampleY(overlayLocal.x, overlayLocal.z);
+    if (groundY === null || !Number.isFinite(groundY)) return;
+    const groundWorld = overlay.localToWorld(new THREE.Vector3(overlayLocal.x, groundY, overlayLocal.z));
+    const groundInGroup = group.worldToLocal(groundWorld.clone());
+    const length = roofPostLength(baseHeight, groundInGroup.y);
+    child.scale.set(1, length / baseHeight, 1);
+    child.position.set(postX, groundInGroup.y + length / 2, postZ);
+  });
+}
+
 export function setDesignSelected(group: THREE.Object3D, selected: boolean): void {
   let ring = group.getObjectByName("design-selection-ring");
   if (!ring) {
@@ -354,11 +496,19 @@ export function flickerDesignFlames(root: THREE.Object3D, timeMs: number): void 
   const t = timeMs * 0.001;
   root.traverse((child) => {
     if (child.userData.flame === true) {
-      const pulse = 0.92 + Math.sin(t * 11 + child.id) * 0.08 + Math.sin(t * 19) * 0.04;
-      child.scale.set(1, pulse, 1);
+      const pulse = 0.9 + Math.sin(t * 11 + child.id) * 0.1 + Math.sin(t * 19 + child.id * 0.3) * 0.05;
+      const sway = Math.sin(t * 7 + child.id) * 0.04;
+      child.scale.set(1 + sway, pulse, 1);
+      child.rotation.z = sway * 0.6;
+    }
+    if (child.userData.ember === true && child instanceof THREE.Mesh) {
+      const material = child.material;
+      if (material instanceof THREE.MeshStandardMaterial) {
+        material.emissiveIntensity = 2.1 + Math.sin(t * 9 + child.id) * 0.7;
+      }
     }
     if (child instanceof THREE.PointLight && child.userData.fireLight === true) {
-      child.intensity = 2.45 + Math.sin(t * 13) * 0.35 + Math.sin(t * 23) * 0.18;
+      child.intensity = (child.distance > 6 ? 5.6 : 1.6) + Math.sin(t * 13) * 0.55 + Math.sin(t * 23) * 0.22;
     }
   });
 }
@@ -377,8 +527,4 @@ export function disposeDesignObject(group: THREE.Object3D): void {
   });
 }
 
-export function designKindLabel(kind: DesignKind): string {
-  if (kind === "firepit") return "Firepit";
-  if (kind === "plant") return "Plant";
-  return "Roof";
-}
+export type { DesignKind };

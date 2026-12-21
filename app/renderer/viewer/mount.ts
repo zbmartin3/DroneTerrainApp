@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-import { seatOnGround, type GroundSeat } from "../../shared/design-ground.ts";
+import { sampleGroundNear, seatOnGround, type GroundSeat } from "../../shared/design-ground.ts";
 import {
   MAX_DESIGN_OBJECTS,
   clampDesignScale,
@@ -18,6 +18,7 @@ import {
   createDesignObject,
   disposeDesignObject,
   flickerDesignFlames,
+  seatRoofPosts,
   setDesignMarkersVisible,
   setDesignSelected,
 } from "./design-layer.ts";
@@ -500,12 +501,19 @@ export class TerrainSession {
     }
     this.inspecting = true;
     this.overlay.updateMatrixWorld(true);
-    const lift = record.kind === "roof" ? 1.35 : record.kind === "plant" ? 1.2 : 0.32;
+    const lift = record.kind === "roof" ? 1.35 : record.kind === "plant" ? 1.35 : 0.28;
     const target = this.overlay.localToWorld(new THREE.Vector3(record.x, record.y + lift * record.scale, record.z));
-    const dist = record.kind === "roof" ? 7.2 : record.kind === "plant" ? 5.2 : 4.4;
+    const dist = (record.kind === "roof" ? 6.4 : record.kind === "plant" ? 3.15 : 1.72) * record.scale;
+    const offset = new THREE.Vector3(
+      record.kind === "firepit" ? 0.78 : 0.72,
+      record.kind === "firepit" ? 0.42 : 0.5,
+      record.kind === "firepit" ? 0.86 : 0.8,
+    )
+      .normalize()
+      .multiplyScalar(dist);
     setDesignMarkersVisible(this.overlay, false);
     this.camera.near = 0.05;
-    this.camera.position.set(target.x + dist * 0.78, target.y + dist * 0.92, target.z + dist * 0.98);
+    this.camera.position.set(target.x + offset.x, target.y + offset.y, target.z + offset.z);
     this.camera.lookAt(target);
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(target);
@@ -532,6 +540,9 @@ export class TerrainSession {
     const seated = this.grounded(record);
     applyDesignTransform(node, seated, this.seatRecord(seated) ?? undefined);
     this.overlay.add(node);
+    if (seated.kind === "roof") {
+      seatRoofPosts(node, this.overlay, (x, z) => sampleGroundNear(x, z, (sx, sz) => this.groundY(sx, sz)));
+    }
     this.designRecords.set(seated.id, seated);
     this.designNodes.set(seated.id, node);
   }
@@ -540,6 +551,9 @@ export class TerrainSession {
     const node = this.designNodes.get(record.id);
     if (!node) return;
     applyDesignTransform(node, record, this.seatRecord(record) ?? undefined);
+    if (record.kind === "roof") {
+      seatRoofPosts(node, this.overlay, (x, z) => sampleGroundNear(x, z, (sx, sz) => this.groundY(sx, sz)));
+    }
     setDesignSelected(node, record.id === this.selectedId);
   }
 
