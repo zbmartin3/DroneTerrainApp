@@ -32,7 +32,8 @@ test("the packaged entry checks the workspace before loading the pipeline", () =
   assert.match(startup, /process\.exit\(1\)/);
   assert.match(bundle, /app-main\.mjs/);
   assert.match(bundle, /startup\.ts/);
-  assert.match(bootstrap, /startup\.ts/);
+  assert.match(bootstrap, /must be an absolute path/);
+  assert.match(bootstrap, /main\.ts/);
 });
 
 test("a relative workspace root exits non-zero and writes the error to stderr", async () => {

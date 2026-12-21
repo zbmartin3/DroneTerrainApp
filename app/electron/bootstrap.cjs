@@ -19,10 +19,18 @@ process.on("uncaughtException", (error) => {
   app.exit(1);
 });
 
-try {
-  require("tsx/cjs/api").register();
-  require("./startup.ts");
-} catch (error) {
-  console.error(error);
-  app.exit(1);
+const workspaceEnv = process.env.DRONE_TERRAIN_WORKSPACE_ROOT;
+if (workspaceEnv !== undefined && workspaceEnv.trim().length > 0 && !require("node:path").isAbsolute(workspaceEnv.trim())) {
+  console.error(
+    `DRONE_TERRAIN_WORKSPACE_ROOT must be an absolute path; relative values are rejected because they would resolve against the process working directory (got ${JSON.stringify(workspaceEnv)})`,
+  );
+  process.exit(1);
+} else {
+  try {
+    require("tsx/cjs/api").register();
+    require("./main.ts");
+  } catch (error) {
+    console.error(error);
+    app.exit(1);
+  }
 }
