@@ -74,6 +74,20 @@ function overlayFile(job: ResolvedJob): string {
   return path.join(job.jobDir, DESIGN_OVERLAY_FILENAME);
 }
 
+/**
+ * `existsSync` follows the link, so a dangling symlink reports missing and a
+ * later rename would replace it. `lstat` sees the link itself.
+ */
+function overlayListed(file: string): fs.Stats | null {
+  try {
+    return fs.lstatSync(file);
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? (error as NodeJS.ErrnoException).code : undefined;
+    if (code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 function assertOverlayInside(file: string, job: ResolvedJob): void {
   let listed: fs.Stats;
   try {
@@ -102,8 +116,12 @@ function assertOverlayInside(file: string, job: ResolvedJob): void {
 export function loadDesignOverlay(jobsDir: string, jobId: string): OverlayLoadResult {
   const job = resolveJob(jobsDir, jobId);
   const file = overlayFile(job);
-  if (!fs.existsSync(file)) {
+  const listed = overlayListed(file);
+  if (listed === null) {
     return { overlay: emptyDesignOverlay(jobId), warning: null };
+  }
+  if (listed.isSymbolicLink()) {
+    return { overlay: emptyDesignOverlay(jobId), warning: "The design overlay could not be read." };
   }
   try {
     assertOverlayInside(file, job);
@@ -125,8 +143,8 @@ export function loadDesignOverlay(jobsDir: string, jobId: string): OverlayLoadRe
 }
 
 function writeAtomic(file: string, contents: string, job: ResolvedJob): void {
-  if (fs.existsSync(file)) {
-    const listed = fs.lstatSync(file);
+  const listed = overlayListed(file);
+  if (listed !== null) {
     if (listed.isSymbolicLink() || !listed.isFile() || listed.nlink !== 1) {
       throw new DesignOverlayError("The design overlay could not be saved.");
     }

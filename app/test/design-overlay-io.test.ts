@@ -116,6 +116,32 @@ test("an overlay file at the jobs root is not listed as a job, and delete remove
   }
 });
 
+test("save refuses a dangling design-overlay.json symlink and leaves it unchanged", () => {
+  const root = tempRoot();
+  try {
+    const jobs = path.join(root, "jobs");
+    writeJob(jobs);
+    const overlayPath = path.join(jobs, id, DESIGN_OVERLAY_FILENAME);
+    const missingTarget = path.join(jobs, id, "missing-overlay-target.json");
+    fs.symlinkSync(missingTarget, overlayPath);
+    const before = fs.lstatSync(overlayPath);
+    assert.equal(before.isSymbolicLink(), true);
+    assert.equal(fs.existsSync(overlayPath), false);
+    assert.equal(fs.readlinkSync(overlayPath), missingTarget);
+    assert.throws(() => saveDesignOverlay(jobs, id, sampleOverlay()), /could not be saved/);
+    const after = fs.lstatSync(overlayPath);
+    assert.equal(after.isSymbolicLink(), true);
+    assert.equal(fs.readlinkSync(overlayPath), missingTarget);
+    assert.equal(fs.existsSync(missingTarget), false);
+    const loaded = loadDesignOverlay(jobs, id);
+    assert.equal(loaded.overlay.objects.length, 0);
+    assert.match(loaded.warning ?? "", /could not be read/);
+    assert.equal(fs.lstatSync(overlayPath).isSymbolicLink(), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("save refuses a job id that is not an exact listed name", () => {
   const root = tempRoot();
   try {
