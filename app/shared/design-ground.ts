@@ -1,6 +1,19 @@
+import {
+  FIREPIT_RADIUS_M,
+  PLANT_FOOTPRINT_RADIUS_M,
+  ROOF_DEPTH_M,
+  ROOF_WIDTH_M,
+  type DesignKind,
+} from "./design-overlay.ts";
+
 /**
  * Ground placement for design objects. Coordinates are the unexaggerated
  * local terrain frame. A downward sample uses the highest surface at (x, z).
+ *
+ * W2 seating: sample the terrain under the object's footprint, fit a plane,
+ * and tilt the object to that plane so the edges sit on the slope instead of
+ * floating or sinking. The overlay file still stores only x, y, z, yaw, and
+ * scale; tilt is derived from the mesh when the object is drawn.
  */
 
 export interface GroundTriangle {
@@ -74,4 +87,165 @@ export function followGround(
 ): GroundPoint {
   const snapped = snapToGround(nextX, nextZ, triangles);
   return snapped ?? previous;
+}
+
+export interface GroundSeat {
+  readonly y: number;
+  /** Rotation around local +X, radians. Aligns the base with the fitted plane. */
+  readonly pitch: number;
+  /** Rotation around local +Z, radians. */
+  readonly roll: number;
+  readonly slopeX: number;
+  readonly slopeZ: number;
+}
+
+export interface FootprintSample {
+  readonly dx: number;
+  readonly dz: number;
+}
+
+const FLAT_SEAT: GroundSeat = { y: 0, pitch: 0, roll: 0, slopeX: 0, slopeZ: 0 };
+
+/** Horizontal offsets, in unscaled meters, covering the object's footprint. */
+export function footprintSamples(kind: DesignKind, scale: number): FootprintSample[] {
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  if (kind === "roof") {
+    const hx = (ROOF_WIDTH_M * safeScale) / 2;
+    const hz = (ROOF_DEPTH_M * safeScale) / 2;
+    return [
+      { dx: 0, dz: 0 },
+      { dx: hx, dz: hz },
+      { dx: hx, dz: -hz },
+      { dx: -hx, dz: hz },
+      { dx: -hx, dz: -hz },
+      { dx: hx, dz: 0 },
+      { dx: -hx, dz: 0 },
+      { dx: 0, dz: hz },
+      { dx: 0, dz: -hz },
+    ];
+  }
+  const radius = (kind === "firepit" ? FIREPIT_RADIUS_M : PLANT_FOOTPRINT_RADIUS_M) * safeScale;
+  const samples: FootprintSample[] = [{ dx: 0, dz: 0 }];
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (i / 8) * Math.PI * 2;
+    samples.push({ dx: Math.cos(angle) * radius, dz: Math.sin(angle) * radius });
+  }
+  return samples;
+}
+
+export function designFootprintRadius(kind: DesignKind, scale: number): number {
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  if (kind === "roof") {
+    return (Math.hypot(ROOF_WIDTH_M, ROOF_DEPTH_M) * safeScale) / 2;
+  }
+  if (kind === "firepit") return FIREPIT_RADIUS_M * safeScale;
+  return PLANT_FOOTPRINT_RADIUS_M * safeScale;
+}
+
+function rotateYaw(dx: number, dz: number, yaw: number): FootprintSample {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return { dx: dx * c + dz * s, dz: -dx * s + dz * c };
+}
+
+/**
+ * Fit y = a + b x + c z to the sampled points. Returns null when the samples
+ * cannot define a plane.
+ */
+export function fitGroundPlane(
+  points: readonly { x: number; y: number; z: number }[],
+): { y: number; slopeX: number; slopeZ: number } | null {
+  if (points.length < 3) return null;
+  let sumX = 0;
+  let sumZ = 0;
+  let sumY = 0;
+  let sumXX = 0;
+  let sumZZ = 0;
+  let sumXZ = 0;
+  let sumXY = 0;
+  let sumZY = 0;
+  for (const point of points) {
+    sumX += point.x;
+    sumZ += point.z;
+    sumY += point.y;
+    sumXX += point.x * point.x;
+    sumZZ += point.z * point.z;
+    sumXZ += point.x * point.z;
+    sumXY += point.x * point.y;
+    sumZY += point.z * point.y;
+  }
+  const n = points.length;
+  const mx = sumX / n;
+  const mz = sumZ / n;
+  const my = sumY / n;
+  const cxx = sumXX - n * mx * mx;
+  const czz = sumZZ - n * mz * mz;
+  const cxz = sumXZ - n * mx * mz;
+  const cxy = sumXY - n * mx * my;
+  const czy = sumZY - n * mz * my;
+  const det = cxx * czz - cxz * cxz;
+  if (Math.abs(det) < EPS) {
+    return { y: my, slopeX: 0, slopeZ: 0 };
+  }
+  const slopeX = (cxy * czz - czy * cxz) / det;
+  const slopeZ = (czy * cxx - cxy * cxz) / det;
+  if (!Number.isFinite(slopeX) || !Number.isFinite(slopeZ)) return null;
+  return { y: my, slopeX, slopeZ };
+}
+
+export function seatFromPlane(plane: { y: number; slopeX: number; slopeZ: number }): GroundSeat {
+  const slopeX = plane.slopeX;
+  const slopeZ = plane.slopeZ;
+  // Local +Y should follow the terrain normal (-slopeX, 1, -slopeZ).
+  const roll = Math.atan(slopeX);
+  const pitch = Math.atan(-slopeZ);
+  return {
+    y: plane.y,
+    pitch: Number.isFinite(pitch) ? pitch : 0,
+    roll: Number.isFinite(roll) ? roll : 0,
+    slopeX,
+    slopeZ,
+  };
+}
+
+/** Height of the seated base at a local offset, before exaggeration. */
+export function heightOnSeat(seat: GroundSeat, dx: number, dz: number): number {
+  return seat.y + seat.slopeX * dx + seat.slopeZ * dz;
+}
+
+export function flatSeat(y: number): GroundSeat {
+  return { ...FLAT_SEAT, y };
+}
+
+/**
+ * Seat an object on the terrain under its footprint. `sampleY` returns the
+ * unexaggerated terrain height, or null when the sample misses the mesh.
+ */
+export function seatOnGround(
+  x: number,
+  z: number,
+  kind: DesignKind,
+  scale: number,
+  rotationY: number,
+  sampleY: (sampleX: number, sampleZ: number) => number | null,
+): GroundSeat | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const yaw = Number.isFinite(rotationY) ? rotationY : 0;
+  const hits: { x: number; y: number; z: number }[] = [];
+  for (const sample of footprintSamples(kind, scale)) {
+    const offset = rotateYaw(sample.dx, sample.dz, yaw);
+    const sampleX = x + offset.dx;
+    const sampleZ = z + offset.dz;
+    const y = sampleY(sampleX, sampleZ);
+    if (y === null || !Number.isFinite(y)) continue;
+    hits.push({ x: offset.dx, y, z: offset.dz });
+  }
+  if (hits.length === 0) return null;
+  if (hits.length < 3) {
+    const center = hits.find((hit) => hit.x === 0 && hit.z === 0) ?? hits[0];
+    return center ? flatSeat(center.y) : null;
+  }
+  const plane = fitGroundPlane(hits);
+  if (plane === null) return null;
+  return seatFromPlane(plane);
 }

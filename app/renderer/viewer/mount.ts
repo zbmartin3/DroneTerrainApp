@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
+import { seatOnGround, type GroundSeat } from "../../shared/design-ground.ts";
 import {
   MAX_DESIGN_OBJECTS,
   clampDesignScale,
@@ -424,10 +425,18 @@ export class TerrainSession {
     return this.content.worldToLocal(hit.point.clone()).y;
   }
 
+  private seatRecord(record: DesignObject): GroundSeat | null {
+    return seatOnGround(record.x, record.z, record.kind, record.scale, record.rotation_y, (x, z) => this.groundY(x, z));
+  }
+
   private grounded(record: DesignObject): DesignObject {
-    const y = this.groundY(record.x, record.z);
-    if (y === null) return record;
-    return { ...record, y };
+    const seat = this.seatRecord(record);
+    if (seat === null) {
+      const y = this.groundY(record.x, record.z);
+      if (y === null) return record;
+      return { ...record, y };
+    }
+    return { ...record, y: seat.y };
   }
 
   private designHit(event: PointerEvent): string | null {
@@ -463,27 +472,35 @@ export class TerrainSession {
 
   private addDesignNode(record: DesignObject): void {
     const node = createDesignObject(record);
+    const seated = this.grounded(record);
+    applyDesignTransform(node, seated, this.seatRecord(seated) ?? undefined);
     this.overlay.add(node);
-    this.designRecords.set(record.id, record);
-    this.designNodes.set(record.id, node);
+    this.designRecords.set(seated.id, seated);
+    this.designNodes.set(seated.id, node);
+  }
+
+  private applySeated(record: DesignObject): void {
+    const node = this.designNodes.get(record.id);
+    if (!node) return;
+    applyDesignTransform(node, record, this.seatRecord(record) ?? undefined);
+    setDesignSelected(node, record.id === this.selectedId);
   }
 
   private replaceRecord(record: DesignObject): void {
     const node = this.designNodes.get(record.id);
     if (!node) return;
-    this.designRecords.set(record.id, record);
-    applyDesignTransform(node, record);
-    setDesignSelected(node, record.id === this.selectedId);
+    const seated = this.grounded(record);
+    this.designRecords.set(seated.id, seated);
+    this.applySeated(seated);
     this.emitDesign();
   }
 
   private moveDesign(id: string, x: number, z: number, y: number): void {
     const current = this.designRecords.get(id);
     if (!current) return;
-    const next = { ...current, x, y, z };
-    const node = this.designNodes.get(id);
+    const next = this.grounded({ ...current, x, y, z });
     this.designRecords.set(id, next);
-    if (node) applyDesignTransform(node, next);
+    this.applySeated(next);
   }
 
   private selectDesign(id: string | null): void {
@@ -505,7 +522,7 @@ export class TerrainSession {
     const ground = this.terrainLocal(event);
     if (!ground) return;
     const y = this.groundY(ground.x, ground.z) ?? ground.y;
-    const record: DesignObject = {
+    const record: DesignObject = this.grounded({
       id: crypto.randomUUID(),
       kind: this.placeKind,
       x: ground.x,
@@ -513,7 +530,7 @@ export class TerrainSession {
       z: ground.z,
       rotation_y: 0,
       scale: 1,
-    };
+    });
     this.addDesignNode(record);
     this.placeKind = null;
     this.selectDesign(record.id);
@@ -540,9 +557,8 @@ export class TerrainSession {
   private snapDesignToGround(): void {
     for (const record of [...this.designRecords.values()]) {
       const next = this.grounded(record);
-      const node = this.designNodes.get(next.id);
       this.designRecords.set(next.id, next);
-      if (node) applyDesignTransform(node, next);
+      this.applySeated(next);
     }
     this.emitDesign();
   }

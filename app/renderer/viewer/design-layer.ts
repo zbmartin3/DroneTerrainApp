@@ -1,5 +1,6 @@
 import * as THREE from "three";
 
+import type { GroundSeat } from "../../shared/design-ground.ts";
 import type { DesignKind, DesignObject } from "../../shared/design-overlay.ts";
 
 export const DESIGN_OBJECT_NAME = "design-object";
@@ -77,10 +78,13 @@ export function createDesignObject(record: DesignObject): THREE.Group {
   return group;
 }
 
-export function applyDesignTransform(group: THREE.Object3D, record: DesignObject): void {
-  group.position.set(record.x, record.y, record.z);
-  group.rotation.set(0, record.rotation_y, 0);
+export function applyDesignTransform(group: THREE.Object3D, record: DesignObject, seat?: GroundSeat): void {
+  const y = seat?.y ?? record.y;
+  group.position.set(record.x, y, record.z);
+  group.rotation.order = "YXZ";
+  group.rotation.set(seat?.pitch ?? 0, record.rotation_y, seat?.roll ?? 0);
   group.scale.setScalar(record.scale);
+  if (seat) group.userData.seat = seat;
 }
 
 export function setDesignSelected(group: THREE.Object3D, selected: boolean): void {

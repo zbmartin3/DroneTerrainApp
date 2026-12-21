@@ -7,6 +7,17 @@ export const DESIGN_OVERLAY_VERSION = 1;
 
 export const DESIGN_KINDS = ["firepit", "plant", "roof"] as const;
 
+/** True-scale firepit outer diameter at scale 1, in meters. */
+export const FIREPIT_DIAMETER_M = 1.36;
+export const FIREPIT_RADIUS_M = FIREPIT_DIAMETER_M / 2;
+/** Plant canopy radius at scale 1. Seating uses the smaller root footprint. */
+export const PLANT_CANOPY_RADIUS_M = 0.85;
+export const PLANT_FOOTPRINT_RADIUS_M = 0.38;
+/** Open pavilion at scale 1. */
+export const ROOF_WIDTH_M = 3.6;
+export const ROOF_DEPTH_M = 2.8;
+export const ROOF_HEIGHT_M = 2.55;
+
 export type DesignKind = (typeof DESIGN_KINDS)[number];
 
 export const MAX_DESIGN_OBJECTS = 64;

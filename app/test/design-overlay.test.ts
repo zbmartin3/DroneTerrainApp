@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { followGround, heightOnGround, snapToGround, type GroundTriangle } from "../shared/design-ground.ts";
 import {
+  FIREPIT_DIAMETER_M,
   emptyDesignOverlay,
   serializeDesignOverlay,
   validateDesignOverlay,
   type DesignOverlay,
 } from "../shared/design-overlay.ts";
+import {
+  fitGroundPlane,
+  followGround,
+  footprintSamples,
+  heightOnGround,
+  heightOnSeat,
+  seatOnGround,
+  snapToGround,
+  type GroundTriangle,
+} from "../shared/design-ground.ts";
 
 const jobId = "bea5773e-c945-48b2-bed7-3ac20c7088e2";
 
@@ -66,4 +76,90 @@ test("ground placement interpolates the surface and stays put when a drag misses
   assert.equal(moved.x, 0);
   assert.equal(moved.z, -2);
   assert.equal(moved.y, 1);
+});
+
+test("PR #17 overlay JSON still validates without extra fields", () => {
+  const saved = {
+    version: 1,
+    job_id: jobId,
+    objects: [
+      {
+        id: "4604831c-75ec-4c25-81fd-4bdfd1165345",
+        kind: "firepit",
+        x: -6.155886324999181,
+        y: -10.62087577705563,
+        z: 6.581766122692159,
+        rotation_y: 0,
+        scale: 1,
+      },
+      {
+        id: "4530d590-3432-4734-9951-0feb540a1dc0",
+        kind: "plant",
+        x: -36.60472268415046,
+        y: -8.638360282613633,
+        z: 10.546430611219648,
+        rotation_y: 0,
+        scale: 1,
+      },
+      {
+        id: "85a2106a-f5cb-49ab-9661-11c6e0ae4faf",
+        kind: "roof",
+        x: 0.19804500693693594,
+        y: -1.4812992303451722,
+        z: 12.613923517137266,
+        rotation_y: 0.5235987755982988,
+        scale: 1.18,
+      },
+    ],
+  };
+  const parsed = validateDesignOverlay(saved, jobId);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.value.objects.length, 3);
+    assert.deepEqual(parsed.value.objects[0], saved.objects[0]);
+    const roundTrip = JSON.parse(serializeDesignOverlay(parsed.value)) as { objects: unknown[] };
+    assert.equal(roundTrip.objects.length, 3);
+    assert.equal("pitch" in (roundTrip.objects[0] as object), false);
+  }
+  assert.ok(FIREPIT_DIAMETER_M >= 1.2 && FIREPIT_DIAMETER_M <= 1.5);
+});
+
+test("W2 seating tilts the footprint onto a slope instead of using only the center height", () => {
+  const slope = 0.35;
+  const sampleY = (x: number, _z: number): number => slope * x;
+  const seat = seatOnGround(0, 0, "firepit", 1, 0, sampleY);
+  assert.ok(seat);
+  if (!seat) return;
+  assert.ok(Math.abs(seat.y) < 1e-9);
+  assert.ok(Math.abs(seat.slopeX - slope) < 1e-9);
+  assert.ok(Math.abs(seat.roll - Math.atan(slope)) < 1e-9);
+  const radius = FIREPIT_DIAMETER_M / 2;
+  const downhill = heightOnSeat(seat, -radius, 0);
+  const uphill = heightOnSeat(seat, radius, 0);
+  assert.ok(Math.abs(downhill - sampleY(-radius, 0)) < 1e-9);
+  assert.ok(Math.abs(uphill - sampleY(radius, 0)) < 1e-9);
+  const centerOnlyError = Math.abs(0 - sampleY(radius, 0));
+  assert.ok(centerOnlyError > 0.2);
+  const seatedError = Math.abs(uphill - sampleY(radius, 0));
+  assert.ok(seatedError < 1e-9);
+
+  const roof = seatOnGround(2, -1, "roof", 1.18, 0.4, (x, z) => 0.2 * x - 0.15 * z);
+  assert.ok(roof);
+  if (!roof) return;
+  for (const sample of footprintSamples("roof", 1.18)) {
+    const c = Math.cos(0.4);
+    const s = Math.sin(0.4);
+    const dx = sample.dx * c + sample.dz * s;
+    const dz = -sample.dx * s + sample.dz * c;
+    const terrain = 0.2 * (2 + dx) - 0.15 * (-1 + dz);
+    assert.ok(Math.abs(heightOnSeat(roof, dx, dz) - terrain) < 1e-8);
+  }
+
+  const plane = fitGroundPlane([
+    { x: 0, y: 1, z: 0 },
+    { x: 1, y: 1.2, z: 0 },
+    { x: 0, y: 0.9, z: 1 },
+  ]);
+  assert.ok(plane);
+  assert.equal(seatOnGround(0, 0, "plant", 1, 0, () => null), null);
 });
