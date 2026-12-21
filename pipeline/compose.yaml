@@ -59,6 +59,13 @@
 #   symlinks point at the read-only source_dir bind.
 #
 # restart is "no": this file is not an auto-start policy.
+#
+# Project name is fixed so the CLI (pipeline/compose.yaml) and the packaged
+# app (bundled app/dist/compose.yaml) manage the same NodeODM container.
+# Without this, Compose names the project after the compose file's folder
+# (`pipeline` vs `dist`) and a leftover CLI container would not stop the
+# packaged app from starting a second NodeODM on the same port and bind.
+name: droneterrain
 
 services:
   nodeodm:

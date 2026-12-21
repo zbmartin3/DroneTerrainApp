@@ -8,9 +8,19 @@ import { fileURLToPath } from "node:url";
  * `~/Documents/DroneTerrainApp` from `os.homedir()`. Matches
  * `app/electron/workspace.ts` so the packaged app and the pipeline share
  * one host directory without a home path baked into source.
+ * A non-empty relative value is rejected: `path.resolve` would otherwise
+ * depend on the process working directory.
  */
 export function resolveWorkspaceRoot(envValue: string | undefined, homeDir: string): string {
-  if (envValue !== undefined && envValue.trim().length > 0) return path.resolve(envValue);
+  if (envValue !== undefined && envValue.trim().length > 0) {
+    const trimmed = envValue.trim();
+    if (!path.isAbsolute(trimmed)) {
+      throw new Error(
+        `DRONE_TERRAIN_WORKSPACE_ROOT must be an absolute path; relative values are rejected because they would resolve against the process working directory (got ${JSON.stringify(envValue)})`,
+      );
+    }
+    return path.resolve(trimmed);
+  }
   return path.join(homeDir, "Documents", "DroneTerrainApp");
 }
 
@@ -28,6 +38,12 @@ export const COMPOSE_OVERRIDE = path.join(RUNTIME_DIR, "compose.job-bind.yaml");
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const COMPOSE_FILE = path.resolve(HERE, "../compose.yaml");
+/**
+ * Fixed Compose project name. Must match `name:` in compose.yaml so the
+ * packaged app and the CLI share one NodeODM container. Lifecycle also
+ * passes `-p` on every compose call.
+ */
+export const COMPOSE_PROJECT_NAME = "droneterrain";
 export const REPO_ROOT = path.resolve(HERE, "../..");
 
 export const NODEODM_IMAGE = "opendronemap/nodeodm:3.6.2";
