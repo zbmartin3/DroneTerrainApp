@@ -50,7 +50,7 @@ export function stoneTexture(seed: number): THREE.CanvasTexture | null {
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  fillNoise(ctx, 128, [118, 108, 96], 46, seed);
+  fillNoise(ctx, 128, [112, 108, 102], 38, seed);
   ctx.globalAlpha = 0.28;
   for (let i = 0; i < 18; i += 1) {
     ctx.fillStyle = hash(seed + i) > 0.5 ? "#6d6458" : "#cfc3b0";

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-import { designFootprintRadius, seatOnGround, type GroundSeat } from "../../shared/design-ground.ts";
+import { seatOnGround, type GroundSeat } from "../../shared/design-ground.ts";
 import {
   MAX_DESIGN_OBJECTS,
   clampDesignScale,
@@ -18,6 +18,7 @@ import {
   createDesignObject,
   disposeDesignObject,
   flickerDesignFlames,
+  setDesignMarkersVisible,
   setDesignSelected,
 } from "./design-layer.ts";
 import { streamModel } from "./download.ts";
@@ -499,10 +500,10 @@ export class TerrainSession {
     }
     this.inspecting = true;
     this.overlay.updateMatrixWorld(true);
-    const lift = record.kind === "roof" ? 1.35 : record.kind === "plant" ? 1.15 : 0.38;
+    const lift = record.kind === "roof" ? 1.35 : record.kind === "plant" ? 1.2 : 0.32;
     const target = this.overlay.localToWorld(new THREE.Vector3(record.x, record.y + lift * record.scale, record.z));
-    const radius = designFootprintRadius(record.kind, record.scale);
-    const dist = Math.max(radius * 3.4, record.kind === "roof" ? 5.2 : 2.6);
+    const dist = record.kind === "roof" ? 6.4 : record.kind === "plant" ? 4.4 : 3.1;
+    setDesignMarkersVisible(this.overlay, false);
     this.camera.near = 0.05;
     this.camera.position.set(target.x + dist * 0.72, target.y + dist * 0.48, target.z + dist * 0.9);
     this.camera.lookAt(target);
@@ -522,6 +523,7 @@ export class TerrainSession {
     }
     this.inspecting = false;
     this.siteCamera = null;
+    setDesignMarkersVisible(this.overlay, true);
     this.emitDesign();
   }
 
