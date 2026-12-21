@@ -192,6 +192,37 @@ test("W1 roof posts reach a slope even when a footprint sample misses the mesh",
   }
 });
 
+test("W1 posts over a mesh hole seat on the nearest valid ground", () => {
+  const slope = Math.tan((27.8 * Math.PI) / 180);
+  const holeX = 1.6;
+  const holeZ = 1.2;
+  const sampleY = (x: number, z: number): number | null => {
+    if (Math.hypot(x - holeX, z - holeZ) < 1.05) return null;
+    return slope * z;
+  };
+  assert.equal(sampleY(holeX, holeZ), null);
+  const nearest = sampleGroundNear(holeX, holeZ, sampleY);
+  assert.ok(nearest !== null);
+  if (nearest === null) return;
+  let bestDist = Number.POSITIVE_INFINITY;
+  let bestY = nearest;
+  for (let i = 0; i < 180; i += 1) {
+    const angle = (i / 180) * Math.PI * 2;
+    for (let radius = 1.05; radius <= 1.4; radius += 0.01) {
+      const x = holeX + Math.cos(angle) * radius;
+      const z = holeZ + Math.sin(angle) * radius;
+      const y = sampleY(x, z);
+      if (y === null) continue;
+      const dist = Math.hypot(x - holeX, z - holeZ);
+      if (dist < bestDist - 1e-9) {
+        bestDist = dist;
+        bestY = y;
+      }
+    }
+  }
+  assert.ok(Math.abs(nearest - bestY) < 0.04, `nearest ground ${nearest} vs rim ${bestY}`);
+});
+
 test("W2 refused overlay save stays visible while an object is selected", () => {
   const selected = {
     id: "11111111-1111-4111-8111-111111111111",
