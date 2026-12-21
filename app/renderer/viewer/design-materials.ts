@@ -89,57 +89,61 @@ export function stoneTexture(seed: number): THREE.CanvasTexture | null {
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  const warm = hash(seed) > 0.5;
+  const warm = hash(seed) > 0.48;
   paintFbm(ctx, 256, 256, seed, (n, x, y) => {
-    const grain = fbm(x / 11, y / 11, seed + 8, 3);
-    const crack = Math.abs(fbm(x / 28, y / 9, seed + 21, 4) - 0.5);
-    const pit = fbm(x / 6, y / 6, seed + 33, 2);
-    let r = warm ? 92 + n * 48 : 78 + n * 42;
-    let g = warm ? 84 + n * 40 : 76 + n * 38;
-    let b = warm ? 70 + n * 32 : 72 + n * 34;
-    r += (grain - 0.5) * 36;
-    g += (grain - 0.5) * 30;
-    b += (grain - 0.5) * 24;
-    if (crack < 0.035) {
-      r *= 0.55;
-      g *= 0.55;
-      b *= 0.52;
+    const region = fbm(x / 70 + hash(seed) * 3, y / 64, seed + 2, 4);
+    const mineral = fbm(x / 29, y / 41, seed + 11, 4);
+    const grain = (fbm(x / 7.5, y / 8.2, seed + 19, 3) - 0.5) * 14;
+    const seam = Math.abs(fbm(x / 36 + mineral * 1.6, y / 19, seed + 27, 3) - 0.5);
+    const chip = fbm(x / 15, y / 13, seed + 41, 2);
+    let r = warm ? 108 + region * 46 : 86 + region * 40;
+    let g = warm ? 96 + region * 36 : 84 + region * 34;
+    let b = warm ? 78 + region * 26 : 80 + region * 28;
+    r += (n - 0.5) * 18 + grain;
+    g += (n - 0.5) * 15 + grain * 0.85;
+    b += (n - 0.5) * 12 + grain * 0.7;
+    if (mineral > 0.64) {
+      const k = (mineral - 0.64) / 0.36;
+      r = lerp(r, warm ? 138 : 124, k * 0.5);
+      g = lerp(g, warm ? 118 : 116, k * 0.42);
+      b = lerp(b, warm ? 82 : 96, k * 0.4);
+    } else if (mineral < 0.3) {
+      const k = (0.3 - mineral) / 0.3;
+      r = lerp(r, 64, k * 0.55);
+      g = lerp(g, 62, k * 0.55);
+      b = lerp(b, 58, k * 0.55);
     }
-    if (pit > 0.72) {
-      r -= 18;
-      g -= 16;
-      b -= 14;
+    if (seam < 0.04) {
+      const k = 1 - seam / 0.04;
+      r *= 1 - k * 0.32;
+      g *= 1 - k * 0.32;
+      b *= 1 - k * 0.28;
+    }
+    if (chip > 0.78) {
+      r -= 16;
+      g -= 14;
+      b -= 12;
     }
     return [r, g, b];
   });
-  ctx.globalAlpha = 0.28;
-  for (let i = 0; i < 18; i += 1) {
-    ctx.fillStyle = hash(seed + i) > 0.55 ? "#6d7a4a" : "#c4b49a";
+  ctx.globalAlpha = 0.2;
+  for (let i = 0; i < 7; i += 1) {
+    const lichen = hash(seed + i * 4) > 0.58;
+    ctx.fillStyle = lichen ? "#6f7d4c" : hash(seed + i) > 0.5 ? "#8a6244" : "#6a6560";
     ctx.beginPath();
     ctx.ellipse(
       hash(seed + i * 3) * 256,
       hash(seed + i * 5) * 256,
-      6 + hash(i) * 16,
-      4 + hash(i + 2) * 10,
-      hash(i) * 3,
+      14 + hash(seed + i) * 28,
+      9 + hash(seed + i + 2) * 18,
+      hash(seed + i) * 3,
       0,
       Math.PI * 2,
     );
     ctx.fill();
   }
-  ctx.globalAlpha = 0.55;
-  ctx.strokeStyle = "#3f3a34";
-  ctx.lineWidth = 1.1;
-  for (let i = 0; i < 11; i += 1) {
-    ctx.beginPath();
-    const x = hash(seed + i * 7) * 256;
-    const y = hash(seed + i * 9) * 256;
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + 22, y + 10, x + 40, y - 8);
-    ctx.stroke();
-  }
   ctx.globalAlpha = 1;
-  return textureFromCanvas(canvas, 1.4);
+  return textureFromCanvas(canvas, 1.15);
 }
 
 export function stoneRoughnessTexture(seed: number): THREE.CanvasTexture | null {
@@ -147,11 +151,13 @@ export function stoneRoughnessTexture(seed: number): THREE.CanvasTexture | null 
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  paintFbm(ctx, 128, 128, seed + 4, (n) => {
-    const v = 150 + n * 90;
+  paintFbm(ctx, 128, 128, seed + 4, (n, x, y) => {
+    const patch = fbm(x / 28, y / 31, seed + 6, 3);
+    const worn = patch > 0.7 ? 18 : 0;
+    const v = 188 + n * 48 - worn + (patch - 0.5) * 28;
     return [v, v, v];
   });
-  const texture = textureFromCanvas(canvas, 1.4);
+  const texture = textureFromCanvas(canvas, 1.15);
   texture.colorSpace = THREE.NoColorSpace;
   return texture;
 }
@@ -162,51 +168,48 @@ export function barkTexture(seed = 4.2): THREE.CanvasTexture | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   paintFbm(ctx, 256, 256, seed, (n, x, y) => {
-    const ridge = Math.abs(Math.sin(x * 0.11 + fbm(x / 22, y / 48, seed, 3) * 3.2));
-    const plate = fbm(x / 30, y / 18, seed + 5, 3);
-    const furrow = ridge < 0.28 ? 0.28 : 0.72 + ridge * 0.4;
-    const r = (78 + n * 50 + plate * 36) * furrow;
-    const g = (48 + n * 30 + plate * 20) * furrow;
-    const b = (24 + n * 16 + plate * 10) * furrow;
+    const warp = fbm(x / 44, y / 86, seed + 2, 3);
+    const plates = fbm((x + warp * 42) / 24, y / 62, seed + 5, 4);
+    const furrow = plates < 0.4 ? 0.3 + plates * 0.4 : 0.76 + (plates - 0.4) * 0.42;
+    const char = fbm(x / 31, y / 18, seed + 9, 3);
+    let r = (92 + n * 46 + plates * 30) * furrow;
+    let g = (54 + n * 26 + plates * 16) * furrow;
+    let b = (28 + n * 14 + plates * 8) * furrow;
+    if (char > 0.72) {
+      const k = (char - 0.72) / 0.28;
+      r = lerp(r, 34, k);
+      g = lerp(g, 26, k);
+      b = lerp(b, 20, k);
+    }
     return [r, g, b];
   });
-  ctx.strokeStyle = "rgba(12, 6, 3, 0.88)";
-  ctx.lineWidth = 3.4;
-  for (let x = 4; x < 256; x += 14) {
+  for (let i = 0; i < 6; i += 1) {
+    const cx = hash(seed + i * 5) * 256;
+    const cy = hash(seed + i * 8) * 256;
+    ctx.fillStyle = "rgba(28, 16, 10, 0.5)";
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    for (let y = 0; y <= 256; y += 5) {
-      ctx.lineTo(x + Math.sin(y * 0.11 + x * 0.25) * 5.2 + (hash(seed + x + y) - 0.5) * 2.2, y);
-    }
-    ctx.stroke();
-  }
-  ctx.strokeStyle = "rgba(196, 148, 88, 0.42)";
-  ctx.lineWidth = 1.6;
-  for (let x = 10; x < 256; x += 14) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    for (let y = 0; y <= 256; y += 8) {
-      ctx.lineTo(x + 3 + Math.sin(y * 0.09 + x) * 2.4, y);
-    }
-    ctx.stroke();
-  }
-  ctx.strokeStyle = "rgba(40, 22, 12, 0.55)";
-  ctx.lineWidth = 1.4;
-  for (let y = 10; y < 256; y += 22) {
-    ctx.beginPath();
-    ctx.moveTo(0, y + hash(seed + y) * 6);
-    ctx.lineTo(256, y + 3);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 9; i += 1) {
-    ctx.fillStyle = "rgba(22, 12, 8, 0.62)";
-    ctx.beginPath();
-    ctx.ellipse(hash(seed + i * 4) * 256, hash(seed + i * 6) * 256, 7, 11, 0.2, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 4 + hash(seed + i) * 9, 7 + hash(seed + i + 2) * 12, hash(seed + i) * 2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "rgba(160, 112, 64, 0.35)";
+    ctx.strokeStyle = "rgba(150, 104, 62, 0.32)";
+    ctx.lineWidth = 1.2;
     ctx.stroke();
   }
-  return textureFromCanvas(canvas, 1.1, 1.8);
+  ctx.strokeStyle = "rgba(18, 10, 6, 0.42)";
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 8; i += 1) {
+    let x = hash(seed + i * 6) * 256;
+    let y = hash(seed + i * 3) * 36;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    const len = 60 + hash(seed + i) * 150;
+    for (let s = 0; s < len; s += 5) {
+      x += (hash(seed + i * 13 + s) - 0.48) * 8;
+      y += 3.5 + hash(seed + s + i) * 3.4;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  return textureFromCanvas(canvas, 1, 1.6);
 }
 
 export function charredBarkTexture(): THREE.CanvasTexture | null {
@@ -215,20 +218,14 @@ export function charredBarkTexture(): THREE.CanvasTexture | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   paintFbm(ctx, 256, 256, 8.8, (n, x, y) => {
-    const crack = Math.abs(fbm(x / 16, y / 22, 12, 3) - 0.5);
-    const ember = crack < 0.04 && n > 0.45;
-    if (ember) return [210 + n * 40, 62 + n * 28, 12];
-    return [10 + n * 14, 8 + n * 10, 6 + n * 6];
+    const crack = Math.abs(fbm(x / 17 + n * 0.8, y / 24, 12, 4) - 0.48);
+    const flake = fbm(x / 10, y / 12, 15, 3);
+    if (crack < 0.042 && flake > 0.52) return [176 + n * 46, 44 + flake * 34, 10];
+    if (crack < 0.068) return [18 + n * 10, 14 + n * 8, 12];
+    const ash = flake > 0.8 ? 20 : 0;
+    return [14 + n * 18 + ash, 12 + n * 12 + ash * 0.7, 10 + n * 8];
   });
-  ctx.strokeStyle = "rgba(8, 6, 4, 0.7)";
-  ctx.lineWidth = 2;
-  for (let x = 8; x < 256; x += 12) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    for (let y = 0; y <= 256; y += 8) ctx.lineTo(x + Math.sin(y * 0.12 + x) * 2.4, y);
-    ctx.stroke();
-  }
-  return textureFromCanvas(canvas, 1.4, 1.8);
+  return textureFromCanvas(canvas, 1.2, 1.5);
 }
 
 export function brokenEndTexture(seed: number): THREE.CanvasTexture | null {
@@ -268,24 +265,33 @@ export function leafSurfaceTexture(seed: number): THREE.CanvasTexture | null {
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  const image = ctx.createImageData(128, 128);
   const palettes: Array<readonly [number, number, number]> = [
-    [46, 104, 38],
-    [62, 118, 42],
-    [38, 92, 40],
-    [78, 122, 48],
-    [52, 96, 34],
-    [90, 112, 44],
+    [52, 112, 40],
+    [78, 128, 46],
+    [42, 98, 38],
+    [118, 132, 52],
+    [64, 108, 36],
+    [96, 124, 48],
   ];
   const base = palettes[Math.floor(hash(seed) * palettes.length)] ?? palettes[0]!;
-  paintFbm(ctx, 128, 128, seed, (n, x, y) => {
-    const vein = Math.abs(x - 64) < 2.2 ? 0.72 : 1;
-    const side = Math.abs(Math.sin((y / 128) * 9 + seed)) > 0.92 ? 0.86 : 1;
-    return [
-      (base[0] + n * 28) * vein * side,
-      (base[1] + n * 32) * vein * side,
-      (base[2] + n * 16) * vein * side,
-    ];
-  });
+  for (let y = 0; y < 128; y += 1) {
+    for (let x = 0; x < 128; x += 1) {
+      const u = x / 127;
+      const v = y / 127;
+      const midU = (u - 0.5) * 12;
+      const veinU = (u - 0.5) * 5.4;
+      const mid = Math.exp(-(midU * midU));
+      const branch = Math.abs(Math.sin(v * 8.2 + seed)) > 0.84 ? Math.exp(-(veinU * veinU)) * (1 - mid) : 0;
+      const mottling = (fbm(x / 16, y / 16, seed, 3) - 0.5) * 22;
+      const i = (y * 128 + x) * 4;
+      image.data[i] = clampByte(base[0] + mottling - mid * 28 - branch * 16);
+      image.data[i + 1] = clampByte(base[1] + mottling * 1.1 - mid * 22 - branch * 12);
+      image.data[i + 2] = clampByte(base[2] + mottling * 0.5 - mid * 10);
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
   return textureFromCanvas(canvas, 1);
 }
 
@@ -346,35 +352,41 @@ export function fireTexture(seed = 1): THREE.CanvasTexture | null {
   if (!ctx) return null;
   ctx.clearRect(0, 0, 128, 256);
   const image = ctx.createImageData(128, 256);
-  const lean = (hash(seed) - 0.5) * 16;
+  const lean = (hash(seed) - 0.5) * 22;
   for (let y = 0; y < 256; y += 1) {
-    const v = 1 - y / 255;
     for (let x = 0; x < 128; x += 1) {
-      const nx = (x - 64 - lean * v) / 64;
-      const n = fbm(x / 18, y / 22, seed, 4);
-      const width = 0.18 + v * 0.62 + n * 0.12;
-      const edge = Math.abs(nx) / width;
-      const body = Math.max(0, 1 - edge * edge);
-      const tipFade = Math.min(1, (1 - v) * 3.2) * Math.min(1, v * 8);
-      const alpha = Math.pow(body, 1.35) * tipFade * (0.55 + n * 0.45);
-      const core = Math.max(0, 1 - Math.abs(nx) * 3.2) * Math.max(0, 1 - v * 1.15);
-      let r = 255;
-      let g = 70 + core * 160 + (1 - v) * 40;
-      let b = 8 + core * 90;
-      if (v > 0.55) {
+      const fromBase = y / 255;
+      const n = fbm(x / 13, y / 17, seed, 4);
+      const breakUp = fbm(x / 7.5, y / 10, seed + 5, 3);
+      const nx = (x - 64 - lean * (1 - fromBase) - (n - 0.5) * 18) / 64;
+      const width = 0.22 + fromBase * 0.62 + (n - 0.5) * 0.22;
+      const edge = Math.abs(nx) / Math.max(0.08, width);
+      const body = Math.max(0, 1 - Math.pow(edge, 1.25));
+      const tipFade = Math.min(1, fromBase * 3.6 + 0.1);
+      let alpha = Math.pow(body, 0.95) * tipFade * (0.34 + breakUp * 0.66);
+      if (breakUp < 0.32 && fromBase < 0.78) alpha *= 0.3 + breakUp;
+      const heat = body * (0.22 + 0.78 * fromBase) * (0.72 + n * 0.28);
+      let r = 196;
+      let g = 26;
+      let b = 6;
+      if (heat > 0.66) {
         r = 255;
-        g = 90 + (1 - v) * 80;
-        b = 12;
-      }
-      if (v > 0.82) {
-        r = 210;
-        g = 36;
-        b = 8;
+        g = 188 + (heat - 0.66) * 70;
+        b = 36 + (heat - 0.66) * 50;
+      } else if (heat > 0.34) {
+        const t = (heat - 0.34) / 0.32;
+        r = 255;
+        g = 82 + t * 106;
+        b = 8 + t * 22;
+      } else {
+        r = 158 + heat * 190;
+        g = 14 + heat * 48;
+        b = 4;
       }
       const i = (y * 128 + x) * 4;
       image.data[i] = clampByte(r);
-      image.data[i + 1] = clampByte(g);
-      image.data[i + 2] = clampByte(b);
+      image.data[i + 1] = clampByte(Math.min(220, g));
+      image.data[i + 2] = clampByte(Math.min(80, b));
       image.data[i + 3] = clampByte(alpha * 255);
     }
   }
@@ -391,9 +403,9 @@ export function glowTexture(): THREE.CanvasTexture | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const gradient = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  gradient.addColorStop(0, "rgba(255, 210, 90, 0.85)");
-  gradient.addColorStop(0.28, "rgba(255, 120, 28, 0.45)");
-  gradient.addColorStop(0.62, "rgba(180, 40, 8, 0.16)");
+  gradient.addColorStop(0, "rgba(255, 196, 64, 0.78)");
+  gradient.addColorStop(0.28, "rgba(255, 104, 22, 0.46)");
+  gradient.addColorStop(0.62, "rgba(168, 36, 8, 0.18)");
   gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 128, 128);
