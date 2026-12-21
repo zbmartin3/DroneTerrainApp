@@ -502,10 +502,10 @@ export class TerrainSession {
     this.overlay.updateMatrixWorld(true);
     const lift = record.kind === "roof" ? 1.35 : record.kind === "plant" ? 1.2 : 0.32;
     const target = this.overlay.localToWorld(new THREE.Vector3(record.x, record.y + lift * record.scale, record.z));
-    const dist = record.kind === "roof" ? 6.4 : record.kind === "plant" ? 4.4 : 3.1;
+    const dist = record.kind === "roof" ? 7.2 : record.kind === "plant" ? 5.2 : 4.4;
     setDesignMarkersVisible(this.overlay, false);
     this.camera.near = 0.05;
-    this.camera.position.set(target.x + dist * 0.72, target.y + dist * 0.48, target.z + dist * 0.9);
+    this.camera.position.set(target.x + dist * 0.78, target.y + dist * 0.92, target.z + dist * 0.98);
     this.camera.lookAt(target);
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(target);

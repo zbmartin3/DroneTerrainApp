@@ -80,9 +80,9 @@ function addContactShadow(group: THREE.Group, radius: number): void {
 
 function addGroundMarker(group: THREE.Group, footprintRadius: number): void {
   // Locator size stays large enough to find a true-scale object on the full site.
-  const radius = Math.max(footprintRadius * 1.6, 3.4);
+  const radius = Math.max(footprintRadius * 2.4, 8.5);
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(radius, radius + 0.28, 48),
+    new THREE.RingGeometry(radius, radius + 0.55, 48),
     new THREE.MeshBasicMaterial({
       color: 0xffd15a,
       side: THREE.DoubleSide,
@@ -98,19 +98,19 @@ function addGroundMarker(group: THREE.Group, footprintRadius: number): void {
   group.add(ring);
 
   const pin = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.11, 9.2, 8),
+    new THREE.CylinderGeometry(0.16, 0.22, 16, 8),
     new THREE.MeshBasicMaterial({ color: 0xffd15a }),
   );
-  pin.position.y = 4.6;
+  pin.position.y = 8;
   pin.name = DESIGN_MARKER_NAME;
   pin.castShadow = false;
   group.add(pin);
 
   const head = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.46, 0),
+    new THREE.OctahedronGeometry(0.85, 0),
     new THREE.MeshBasicMaterial({ color: 0xfff1b0 }),
   );
-  head.position.y = 9.5;
+  head.position.y = 16.6;
   head.name = DESIGN_MARKER_NAME;
   group.add(head);
 }
@@ -250,7 +250,7 @@ function plant(): THREE.Group {
     const reach = 0.28 + hash(i + 8) * 0.38;
     const leaf = addMesh(
       group,
-      new THREE.PlaneGeometry(0.22 + hash(i) * 0.1, 0.12 + hash(i + 2) * 0.06),
+      new THREE.PlaneGeometry(0.34 + hash(i) * 0.14, 0.18 + hash(i + 2) * 0.08),
       leafCard,
       [Math.cos(angle) * reach, 1.55 + hash(i + 4) * 0.5, Math.sin(angle) * reach],
       [0.4 + hash(i) * 0.8, angle, 0.3],
