@@ -4,7 +4,9 @@ import path from "node:path";
 import { cancelJob, ensureNodeOdm, ensureOrbStack, inspectFolder, runJob } from "../../pipeline/src/index.ts";
 import type { PreflightReport } from "../../pipeline/src/preflight.ts";
 import { IPC } from "../shared/channels.ts";
+import type { DesignOverlay } from "../shared/design-overlay.ts";
 import type { AppSnapshot, JobSummary, PreflightView, SavedJob, ViewerJob } from "../shared/types.ts";
+import { DesignOverlayError, loadDesignOverlay, saveDesignOverlay } from "./design-overlay-io.ts";
 import { readEngineStatus } from "./engine-status.ts";
 import { ExportConfirmError, ExportError, exportJobFiles } from "./export-job.ts";
 import { JobDeleteError, deleteSavedJob, listSavedJobs, readSavedJob } from "./job-library.ts";
@@ -262,6 +264,38 @@ export class AppController {
     } catch (error) {
       console.error(error);
       return { ok: false, message: "That saved model could not be opened." };
+    }
+  }
+
+  loadDesignOverlay(payload: unknown):
+    | { ok: true; overlay: DesignOverlay; warning: string | null }
+    | { ok: false; message: string } {
+    const decision = validateIpc(IPC.loadDesignOverlay, payload, this.snapshot);
+    if (!decision.ok) return decision;
+    if (decision.jobId === undefined) return { ok: false, message: "Choose a saved model." };
+    try {
+      readSavedJob(jobsDir(), decision.jobId);
+      const loaded = loadDesignOverlay(jobsDir(), decision.jobId);
+      return { ok: true, overlay: loaded.overlay, warning: loaded.warning };
+    } catch (error) {
+      console.error(error);
+      if (error instanceof DesignOverlayError) return { ok: false, message: error.message };
+      return { ok: false, message: "The design overlay could not be read." };
+    }
+  }
+
+  saveDesignOverlay(payload: unknown): { ok: true } | { ok: false; message: string } {
+    const decision = validateIpc(IPC.saveDesignOverlay, payload, this.snapshot);
+    if (!decision.ok) return decision;
+    if (decision.jobId === undefined) return { ok: false, message: "Choose a saved model." };
+    try {
+      readSavedJob(jobsDir(), decision.jobId);
+      saveDesignOverlay(jobsDir(), decision.jobId, decision.overlay);
+      return { ok: true };
+    } catch (error) {
+      console.error(error);
+      if (error instanceof DesignOverlayError) return { ok: false, message: error.message };
+      return { ok: false, message: "The design overlay could not be saved." };
     }
   }
 

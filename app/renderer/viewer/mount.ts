@@ -1,9 +1,23 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
+import {
+  MAX_DESIGN_OBJECTS,
+  clampDesignScale,
+  wrapRotation,
+  type DesignKind,
+  type DesignObject,
+} from "../../shared/design-overlay.ts";
 import { cameraFit, exaggeratedBox, frameBox, northArrow, type FrameBox, type RobustExtent } from "../../shared/frame.ts";
 import { measurePoints, type Measurement } from "../../shared/measure.ts";
 import type { BoundsMeters } from "../../shared/types.ts";
+import {
+  DESIGN_OBJECT_NAME,
+  applyDesignTransform,
+  createDesignObject,
+  disposeDesignObject,
+  setDesignSelected,
+} from "./design-layer.ts";
 import { streamModel } from "./download.ts";
 import type { MeshPayload, WorkerOutbound } from "./protocol.ts";
 
@@ -19,6 +33,12 @@ export interface MeasureUpdate {
   readonly elevationA: number | null;
 }
 
+export interface DesignUpdate {
+  readonly objects: readonly DesignObject[];
+  readonly selectedId: string | null;
+  readonly placeKind: DesignKind | null;
+}
+
 export interface TerrainMount {
   readonly canvas: HTMLCanvasElement;
   readonly url: string;
@@ -29,6 +49,7 @@ export interface TerrainMount {
   readonly onError: (message: string) => void;
   readonly onStall: (maxStallMs: number) => void;
   readonly onMeasurement: (update: MeasureUpdate) => void;
+  readonly onDesign: (update: DesignUpdate) => void;
 }
 
 /**
@@ -41,6 +62,8 @@ export class TerrainSession {
   private readonly camera = new THREE.PerspectiveCamera(45, 1, 0.05, 5000);
   private readonly controls: OrbitControls;
   private readonly content = new THREE.Group();
+  /** Overlay sits beside the terrain group so measurement and framing ignore it. */
+  private readonly overlay = new THREE.Group();
   private readonly worker: Worker;
   private readonly abort = new AbortController();
   private readonly started = performance.now();
@@ -70,16 +93,55 @@ export class TerrainSession {
   private wireframe = false;
   private markerRadius = 0.8;
   private pointerDown: { x: number; y: number } | null = null;
+  private readonly designRecords = new Map<string, DesignObject>();
+  private readonly designNodes = new Map<string, THREE.Group>();
+  private selectedId: string | null = null;
+  private placeKind: DesignKind | null = null;
+  private draggingId: string | null = null;
   private readonly onPointerDown = (event: PointerEvent): void => {
     this.pointerDown = { x: event.clientX, y: event.clientY };
+    if (this.picking || event.button !== 0) return;
+    const hitId = this.designHit(event);
+    if (hitId === null) return;
+    this.selectDesign(hitId);
+    this.draggingId = hitId;
+    this.controls.enabled = false;
+    this.options.canvas.setPointerCapture(event.pointerId);
+  };
+  private readonly onPointerMove = (event: PointerEvent): void => {
+    if (this.draggingId === null) return;
+    const ground = this.terrainLocal(event);
+    if (!ground) return;
+    this.moveDesign(this.draggingId, ground.x, ground.z, ground.y);
   };
   private readonly onPointerUp = (event: PointerEvent): void => {
-    if (!this.picking || this.pointerDown === null) return;
-    const dx = event.clientX - this.pointerDown.x;
-    const dy = event.clientY - this.pointerDown.y;
+    const down = this.pointerDown;
     this.pointerDown = null;
+    if (this.draggingId !== null) {
+      this.draggingId = null;
+      this.controls.enabled = true;
+      try {
+        this.options.canvas.releasePointerCapture(event.pointerId);
+      } catch {
+        // Capture may already have been released.
+      }
+      this.emitDesign();
+      return;
+    }
+    if (down === null) return;
+    const dx = event.clientX - down.x;
+    const dy = event.clientY - down.y;
     if (dx * dx + dy * dy > 16) return;
-    this.pick(event);
+    if (this.picking) {
+      this.pick(event);
+      return;
+    }
+    if (this.placeKind !== null) {
+      this.placeAt(event);
+      return;
+    }
+    const hitId = this.designHit(event);
+    this.selectDesign(hitId);
   };
 
   constructor(private readonly options: TerrainMount) {
@@ -97,6 +159,9 @@ export class TerrainSession {
     this.content.name = "terrain";
     this.content.scale.set(1, 1, 1);
     this.scene.add(this.content);
+    this.overlay.name = "design-overlay";
+    this.overlay.scale.set(1, 1, 1);
+    this.scene.add(this.overlay);
     this.addLights();
     this.camera.up.set(0, 1, 0);
     this.camera.position.set(0, 40, 90);
@@ -108,8 +173,10 @@ export class TerrainSession {
     this.controls.target.set(0, 0, 0);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
-    canvas.addEventListener("pointerdown", this.onPointerDown);
+    canvas.addEventListener("pointerdown", this.onPointerDown, true);
+    canvas.addEventListener("pointermove", this.onPointerMove);
     canvas.addEventListener("pointerup", this.onPointerUp);
+    canvas.addEventListener("pointercancel", this.onPointerUp);
     this.resize();
     this.stallTimer = window.setInterval(() => this.sampleStall(), 100);
     this.renderer.setAnimationLoop(() => this.frame());
@@ -126,9 +193,12 @@ export class TerrainSession {
     if (this.disposed) return;
     this.disposed = true;
     this.abort.abort();
-    this.options.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.options.canvas.removeEventListener("pointerdown", this.onPointerDown, true);
+    this.options.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.options.canvas.removeEventListener("pointerup", this.onPointerUp);
+    this.options.canvas.removeEventListener("pointercancel", this.onPointerUp);
     this.clearPicks();
+    this.clearDesign();
     this.worker.postMessage({ type: "cancel" });
     this.worker.terminate();
     window.clearInterval(this.stallTimer);
@@ -233,6 +303,9 @@ export class TerrainSession {
     this.exaggeration = Math.min(4, Math.max(1, value));
     this.content.scale.set(1, this.exaggeration, 1);
     this.content.updateMatrixWorld(true);
+    // Same Y-only scale as the terrain so placed objects stay on the displayed surface.
+    this.overlay.scale.set(1, this.exaggeration, 1);
+    this.overlay.updateMatrixWorld(true);
     if (this.lastBox) this.fit(this.lastBox);
   }
 
@@ -271,25 +344,213 @@ export class TerrainSession {
 
   setPicking(enabled: boolean): void {
     this.picking = enabled;
+    if (enabled) {
+      this.placeKind = null;
+      this.draggingId = null;
+      this.controls.enabled = true;
+    }
     if (!enabled) this.clearPicks();
+    this.emitDesign();
+  }
+
+  setPlaceKind(kind: DesignKind | null): void {
+    this.placeKind = kind;
+    if (kind !== null) this.picking = false;
+    this.emitDesign();
+  }
+
+  setDesignOverlay(objects: readonly DesignObject[]): void {
+    this.clearDesign();
+    for (const record of objects) this.addDesignNode(this.grounded(record));
+    this.selectedId = null;
+    this.emitDesign();
+  }
+
+  designObjects(): DesignObject[] {
+    return [...this.designRecords.values()];
+  }
+
+  rotateSelected(delta: number): void {
+    const current = this.selectedRecord();
+    if (!current) return;
+    this.replaceRecord({ ...current, rotation_y: wrapRotation(current.rotation_y + delta) });
+  }
+
+  scaleSelected(factor: number): void {
+    const current = this.selectedRecord();
+    if (!current) return;
+    this.replaceRecord({ ...current, scale: clampDesignScale(current.scale * factor) });
+  }
+
+  removeSelected(): void {
+    if (this.selectedId === null) return;
+    this.removeDesign(this.selectedId);
+    this.selectedId = null;
+    this.emitDesign();
+  }
+
+  private pointerNdc(event: PointerEvent): THREE.Vector2 | null {
+    const canvas = this.options.canvas;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return null;
+    return new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+  }
+
+  private terrainChunks(): THREE.Object3D[] {
+    return this.content.children.filter((child) => child.name === "terrain-chunk");
+  }
+
+  private terrainLocal(event: PointerEvent): THREE.Vector3 | null {
+    const ndc = this.pointerNdc(event);
+    if (!ndc) return null;
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.terrainChunks(), false);
+    const hit = hits[0];
+    if (!hit) return null;
+    return this.content.worldToLocal(hit.point.clone());
+  }
+
+  /** Raycast straight down onto the terrain mesh in the unexaggerated local frame. */
+  private groundY(x: number, z: number): number | null {
+    this.content.updateMatrixWorld(true);
+    const origin = this.content.localToWorld(new THREE.Vector3(x, 500, z));
+    this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
+    const hits = this.raycaster.intersectObjects(this.terrainChunks(), false);
+    const hit = hits[0];
+    if (!hit) return null;
+    return this.content.worldToLocal(hit.point.clone()).y;
+  }
+
+  private grounded(record: DesignObject): DesignObject {
+    const y = this.groundY(record.x, record.z);
+    if (y === null) return record;
+    return { ...record, y };
+  }
+
+  private designHit(event: PointerEvent): string | null {
+    const ndc = this.pointerNdc(event);
+    if (!ndc) return null;
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.overlay.children, true);
+    for (const hit of hits) {
+      let node: THREE.Object3D | null = hit.object;
+      while (node) {
+        if (node.name === DESIGN_OBJECT_NAME && typeof node.userData.designId === "string") {
+          return node.userData.designId;
+        }
+        node = node.parent;
+      }
+    }
+    return null;
+  }
+
+  private selectedRecord(): DesignObject | null {
+    if (this.selectedId === null) return null;
+    return this.designRecords.get(this.selectedId) ?? null;
+  }
+
+  private emitDesign(): void {
+    if (this.disposed) return;
+    this.options.onDesign({
+      objects: this.designObjects(),
+      selectedId: this.selectedId,
+      placeKind: this.placeKind,
+    });
+  }
+
+  private addDesignNode(record: DesignObject): void {
+    const node = createDesignObject(record);
+    this.overlay.add(node);
+    this.designRecords.set(record.id, record);
+    this.designNodes.set(record.id, node);
+  }
+
+  private replaceRecord(record: DesignObject): void {
+    const node = this.designNodes.get(record.id);
+    if (!node) return;
+    this.designRecords.set(record.id, record);
+    applyDesignTransform(node, record);
+    setDesignSelected(node, record.id === this.selectedId);
+    this.emitDesign();
+  }
+
+  private moveDesign(id: string, x: number, z: number, y: number): void {
+    const current = this.designRecords.get(id);
+    if (!current) return;
+    const next = { ...current, x, y, z };
+    const node = this.designNodes.get(id);
+    this.designRecords.set(id, next);
+    if (node) applyDesignTransform(node, next);
+  }
+
+  private selectDesign(id: string | null): void {
+    if (this.selectedId !== null) {
+      const previous = this.designNodes.get(this.selectedId);
+      if (previous) setDesignSelected(previous, false);
+    }
+    this.selectedId = id;
+    if (id !== null) {
+      const node = this.designNodes.get(id);
+      if (node) setDesignSelected(node, true);
+    }
+    this.emitDesign();
+  }
+
+  private placeAt(event: PointerEvent): void {
+    if (this.placeKind === null) return;
+    if (this.designRecords.size >= MAX_DESIGN_OBJECTS) return;
+    const ground = this.terrainLocal(event);
+    if (!ground) return;
+    const y = this.groundY(ground.x, ground.z) ?? ground.y;
+    const record: DesignObject = {
+      id: crypto.randomUUID(),
+      kind: this.placeKind,
+      x: ground.x,
+      y,
+      z: ground.z,
+      rotation_y: 0,
+      scale: 1,
+    };
+    this.addDesignNode(record);
+    this.placeKind = null;
+    this.selectDesign(record.id);
+  }
+
+  private removeDesign(id: string): void {
+    const node = this.designNodes.get(id);
+    if (node) {
+      disposeDesignObject(node);
+      this.overlay.remove(node);
+    }
+    this.designNodes.delete(id);
+    this.designRecords.delete(id);
+  }
+
+  private clearDesign(): void {
+    for (const id of [...this.designNodes.keys()]) this.removeDesign(id);
+    this.selectedId = null;
+    this.draggingId = null;
+    this.placeKind = null;
+    this.controls.enabled = true;
+  }
+
+  private snapDesignToGround(): void {
+    for (const record of [...this.designRecords.values()]) {
+      const next = this.grounded(record);
+      const node = this.designNodes.get(next.id);
+      this.designRecords.set(next.id, next);
+      if (node) applyDesignTransform(node, next);
+    }
+    this.emitDesign();
   }
 
   private pick(event: PointerEvent): void {
-    const canvas = this.options.canvas;
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width < 2 || rect.height < 2) return;
-    this.raycaster.setFromCamera(
-      new THREE.Vector2(
-        ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        -((event.clientY - rect.top) / rect.height) * 2 + 1,
-      ),
-      this.camera,
-    );
-    const hits = this.raycaster.intersectObjects(this.content.children, false);
-    const hit = hits.find((item) => item.object.name === "terrain-chunk");
-    if (!hit) return;
+    const local = this.terrainLocal(event);
+    if (!local) return;
     if (this.picks.length >= 2) this.clearPicks();
-    const local = this.content.worldToLocal(hit.point.clone());
     this.picks.push(local);
     this.addPickMarker(local);
     this.emitMeasurement();
@@ -446,6 +707,7 @@ export class TerrainSession {
     };
     console.log(`m3-load-ms ${info.loadMs.toFixed(0)} stall-ms ${info.maxStallMs.toFixed(0)} vertices ${info.vertices}`);
     this.options.onProgress("Model ready");
+    this.snapDesignToGround();
     this.options.onReady(info);
   }
 

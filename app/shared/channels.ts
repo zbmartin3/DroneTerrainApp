@@ -12,6 +12,8 @@ export const IPC = {
   exportJob: "drone:export-job",
   engineStatus: "drone:engine-status",
   logMemory: "drone:log-memory",
+  loadDesignOverlay: "drone:load-design-overlay",
+  saveDesignOverlay: "drone:save-design-overlay",
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];

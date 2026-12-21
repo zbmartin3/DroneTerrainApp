@@ -1,3 +1,5 @@
+import type { DesignOverlay } from "./design-overlay.ts";
+
 export const JOB_PRESETS = ["fast_preview", "high_detail"] as const;
 
 export type JobPreset = (typeof JOB_PRESETS)[number];
@@ -126,4 +128,11 @@ export interface DroneTerrainApi {
   exportJob: (jobId: string) => Promise<{ ok: true; message: string } | { ok: false; message: string }>;
   engineStatus: () => Promise<{ ok: true; label: string } | { ok: false; message: string }>;
   logViewerMemory: (preset: JobPreset) => Promise<{ ok: true } | { ok: false; message: string }>;
+  loadDesignOverlay: (
+    jobId: string,
+  ) => Promise<{ ok: true; overlay: DesignOverlay; warning: string | null } | { ok: false; message: string }>;
+  saveDesignOverlay: (
+    jobId: string,
+    overlay: DesignOverlay,
+  ) => Promise<{ ok: true } | { ok: false; message: string }>;
 }
