@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { dateLabel, shortJobId } from "../shared/job-history.ts";
 import type { SavedJob, SavedJobStatus } from "../shared/types.ts";
 
 function presetLabel(preset: SavedJob["preset"]): string {
@@ -13,18 +14,9 @@ function statusLabel(status: SavedJobStatus): string {
   return "Incomplete";
 }
 
-function dateLabel(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function summary(job: SavedJob): string {
   const photos = job.image_count === null ? "Photo count unavailable" : `${job.image_count} photos`;
-  return `${statusLabel(job.status)} · ${presetLabel(job.preset)} · ${dateLabel(job.date)} · ${job.processing_seconds.toFixed(1)} s · ${photos}`;
+  return `${statusLabel(job.status)} · ${presetLabel(job.preset)} · ${dateLabel(job.date)} · ${shortJobId(job.job_id)} · ${job.processing_seconds.toFixed(1)} s · ${photos}`;
 }
 
 export function SavedModels({ onOpen }: { onOpen: (jobId: string) => void }) {
@@ -81,7 +73,7 @@ export function SavedModels({ onOpen }: { onOpen: (jobId: string) => void }) {
         <ul className="saved-list" data-testid="saved-job-list">
           {jobs.map((job) => (
             <li key={job.job_id} className="saved-row">
-              <p className="saved-summary" data-testid="saved-job-summary">
+              <p className="saved-summary" data-testid="saved-job-summary" title={job.job_id}>
                 {summary(job)}
               </p>
               <button type="button" data-testid="saved-job" data-job-id={job.job_id} onClick={() => onOpen(job.job_id)}>
