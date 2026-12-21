@@ -94,8 +94,8 @@ export function barkTexture(): THREE.CanvasTexture | null {
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  fillNoise(ctx, 256, [98, 68, 42], 32, 4.2);
-  ctx.strokeStyle = "rgba(42, 26, 14, 0.62)";
+  fillNoise(ctx, 256, [78, 50, 30], 36, 4.2);
+  ctx.strokeStyle = "rgba(28, 16, 8, 0.72)";
   ctx.lineWidth = 2.4;
   for (let x = 8; x < 256; x += 11) {
     ctx.beginPath();
@@ -201,35 +201,35 @@ export function leafCardTexture(seed: number): THREE.CanvasTexture | null {
   return texture;
 }
 
-export function fireTexture(): THREE.CanvasTexture | null {
+export function fireTexture(seed = 1): THREE.CanvasTexture | null {
   const canvas = makeCanvas(128, 256);
   if (!canvas) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   ctx.clearRect(0, 0, 128, 256);
-  const gradient = ctx.createLinearGradient(64, 250, 64, 8);
-  gradient.addColorStop(0, "rgba(255, 90, 16, 0)");
-  gradient.addColorStop(0.12, "rgba(255, 78, 12, 0.85)");
-  gradient.addColorStop(0.38, "rgba(255, 146, 28, 0.92)");
-  gradient.addColorStop(0.68, "rgba(255, 214, 84, 0.8)");
-  gradient.addColorStop(0.88, "rgba(255, 246, 196, 0.45)");
-  gradient.addColorStop(1, "rgba(255, 255, 230, 0)");
+  const lean = (hash(seed) - 0.5) * 18;
+  const gradient = ctx.createLinearGradient(64, 250, 64 + lean, 12);
+  gradient.addColorStop(0, "rgba(180, 28, 6, 0.15)");
+  gradient.addColorStop(0.14, "rgba(214, 42, 8, 0.92)");
+  gradient.addColorStop(0.4, "rgba(242, 92, 12, 0.95)");
+  gradient.addColorStop(0.68, "rgba(255, 154, 28, 0.9)");
+  gradient.addColorStop(0.86, "rgba(255, 206, 72, 0.7)");
+  gradient.addColorStop(1, "rgba(255, 220, 120, 0)");
   ctx.fillStyle = gradient;
   ctx.beginPath();
-  ctx.moveTo(64, 8);
-  ctx.bezierCurveTo(92, 48, 118, 92, 108, 150);
-  ctx.bezierCurveTo(102, 196, 86, 236, 64, 250);
-  ctx.bezierCurveTo(42, 236, 26, 196, 20, 150);
-  ctx.bezierCurveTo(10, 92, 36, 48, 64, 8);
+  ctx.moveTo(64 + lean, 10);
+  ctx.bezierCurveTo(98 + lean, 46, 120, 96, 104, 156);
+  ctx.bezierCurveTo(96, 204, 82, 238, 64, 250);
+  ctx.bezierCurveTo(46, 238, 28, 204, 22, 156);
+  ctx.bezierCurveTo(8, 96, 30 + lean, 50, 64 + lean, 10);
   ctx.fill();
-  ctx.globalCompositeOperation = "lighter";
-  const core = ctx.createRadialGradient(64, 168, 4, 64, 150, 46);
-  core.addColorStop(0, "rgba(255, 252, 220, 0.95)");
-  core.addColorStop(0.45, "rgba(255, 196, 64, 0.55)");
-  core.addColorStop(1, "rgba(255, 90, 16, 0)");
+  const core = ctx.createRadialGradient(64, 176, 3, 64, 160, 38);
+  core.addColorStop(0, "rgba(255, 236, 150, 0.95)");
+  core.addColorStop(0.4, "rgba(255, 168, 36, 0.7)");
+  core.addColorStop(1, "rgba(220, 60, 10, 0)");
   ctx.fillStyle = core;
   ctx.beginPath();
-  ctx.ellipse(64, 158, 28, 62, 0, 0, Math.PI * 2);
+  ctx.ellipse(64, 168, 22, 54, 0, 0, Math.PI * 2);
   ctx.fill();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

@@ -501,13 +501,13 @@ export class TerrainSession {
     }
     this.inspecting = true;
     this.overlay.updateMatrixWorld(true);
-    const lift = record.kind === "roof" ? 1.35 : record.kind === "plant" ? 1.35 : 0.28;
+    const lift = record.kind === "roof" ? 1.35 : record.kind === "plant" ? 1.35 : 0.36;
     const target = this.overlay.localToWorld(new THREE.Vector3(record.x, record.y + lift * record.scale, record.z));
-    const dist = (record.kind === "roof" ? 6.4 : record.kind === "plant" ? 3.15 : 1.72) * record.scale;
+    const dist = (record.kind === "roof" ? 6.4 : record.kind === "plant" ? 2.85 : 1.78) * record.scale;
     const offset = new THREE.Vector3(
-      record.kind === "firepit" ? 0.78 : 0.72,
-      record.kind === "firepit" ? 0.42 : 0.5,
-      record.kind === "firepit" ? 0.86 : 0.8,
+      record.kind === "firepit" ? 0.7 : 0.72,
+      record.kind === "firepit" ? 0.62 : 0.5,
+      record.kind === "firepit" ? 0.78 : 0.8,
     )
       .normalize()
       .multiplyScalar(dist);
