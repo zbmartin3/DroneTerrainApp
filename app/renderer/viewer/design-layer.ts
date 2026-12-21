@@ -19,7 +19,6 @@ import {
   brokenEndTexture,
   charredBarkTexture,
   contactShadowTexture,
-  fireTexture,
   glowTexture,
   leafSurfaceTexture,
   metalRoughnessTexture,
@@ -137,8 +136,8 @@ function logGeometry(
     } else {
       const angle = Math.atan2(z, x);
       const oval = 1 + Math.sin(angle * 2 + seed) * 0.07 + Math.cos(angle * 3 - seed) * 0.04;
-      const grain = (hash(seed + Math.round(along * 11) * 2.4 + Math.round(angle * 1.7)) - 0.5) * 0.07;
-      const swell = 1 + Math.sin(along * Math.PI) * (0.04 + hash(seed + 4) * 0.08) + knot + grain;
+      const grain = (hash(seed + Math.round(along * 9) * 2.4 + Math.round(angle * 1.7)) - 0.5) * 0.11;
+      const swell = 1 + Math.sin(along * Math.PI) * (0.05 + hash(seed + 4) * 0.1) + knot + grain;
       position.setX(i, Math.cos(angle) * radial * oval * swell + ox);
       position.setZ(i, Math.sin(angle) * radial * oval * swell + oz);
     }
@@ -178,8 +177,8 @@ function brokenEndGeometry(seed: number, radius: number): THREE.BufferGeometry {
 function leafVolumeGeometry(width: number, height: number, seed: number): THREE.BufferGeometry {
   const rows = 12;
   const cols = 7;
-  const thickness = 0.01 + hash(seed) * 0.006;
-  const bend = 0.03 + hash(seed + 2) * 0.04;
+  const thickness = 0.014 + hash(seed) * 0.008;
+  const bend = 0.04 + hash(seed + 2) * 0.05;
   const twist = (hash(seed + 4) - 0.5) * 0.42;
   const asym = 0.74 + hash(seed + 6) * 0.5;
   const lance = hash(seed + 7);
@@ -406,11 +405,8 @@ function addLog(
   charred.castShadow = false;
 }
 
-function flameMaterial(seed: number, opacity: number, additive = false): THREE.MeshBasicMaterial {
-  const map = fireTexture(seed);
+function flameMaterial(opacity: number, additive = false): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({
-    map: map ?? undefined,
-    color: map ? 0xffffff : 0xff6a18,
     vertexColors: true,
     transparent: true,
     opacity,
@@ -440,7 +436,7 @@ function addFlameTongue(
   const shell = addMesh(
     group,
     flameVolumeGeometry(width * 1.28, height * 1.06, seed + 0.7),
-    flameMaterial(seed + 3.1, 0.28, true),
+    flameMaterial(0.34, true),
     [x, y, z],
     [tilt * 0.8, yaw + 0.4, 0],
   );
@@ -633,19 +629,14 @@ function firepit(): THREE.Group {
   addLog(group, barks[2]!, ends[2]!, char, 0.02, 0.194, 0.12, 2.15, 0.38, 0.03, 0.055, 3.6);
   addLog(group, barks[3]!, ends[0]!, char, -0.03, 0.216, -0.11, 0.68, 0.47, 0.05, 0.038, 4.8);
 
-  const flames = [
-    flameMaterial(1.1, 0.72),
-    flameMaterial(2.4, 0.66),
-    flameMaterial(3.8, 0.6),
-    flameMaterial(5.2, 0.54),
-  ];
-  addFlameTongue(group, flames[0]!, 0.07, 0.2, 0.03, 0.25, 0.16, 0.5, 0.14, 1.1);
-  addFlameTongue(group, flames[1]!, -0.075, 0.2, 0.045, 1.2, 0.14, 0.34, -0.18, 2.4);
-  addFlameTongue(group, flames[2]!, 0.015, 0.2, -0.07, 2.3, 0.15, 0.44, 0.2, 3.8);
-  addFlameTongue(group, flames[3]!, -0.02, 0.2, -0.015, 0.75, 0.11, 0.26, 0.1, 5.2);
-  addFlameTongue(group, flames[0]!, 0.085, 0.2, -0.04, 1.7, 0.1, 0.2, -0.16, 6.1);
-  addFlameTongue(group, flames[1]!, -0.08, 0.2, 0.015, 2.7, 0.095, 0.18, 0.18, 7.4);
-  const core = addFlameTongue(group, flameMaterial(8.2, 0.82), 0.0, 0.2, 0.0, 0.4, 0.08, 0.28, 0.02, 8.2);
+  const flames = [flameMaterial(0.7), flameMaterial(0.64), flameMaterial(0.58), flameMaterial(0.52)];
+  addFlameTongue(group, flames[0]!, 0.06, 0.2, 0.03, 0.25, 0.24, 0.5, 0.12, 1.1);
+  addFlameTongue(group, flames[1]!, -0.07, 0.2, 0.04, 1.2, 0.2, 0.36, -0.16, 2.4);
+  addFlameTongue(group, flames[2]!, 0.02, 0.2, -0.06, 2.3, 0.22, 0.44, 0.16, 3.8);
+  addFlameTongue(group, flames[3]!, -0.02, 0.2, -0.015, 0.75, 0.16, 0.28, 0.08, 5.2);
+  addFlameTongue(group, flames[0]!, 0.08, 0.2, -0.035, 1.7, 0.14, 0.22, -0.12, 6.1);
+  addFlameTongue(group, flames[1]!, -0.075, 0.2, 0.015, 2.7, 0.13, 0.2, 0.14, 7.4);
+  const core = addFlameTongue(group, flameMaterial(0.8), 0.0, 0.2, 0.0, 0.4, 0.12, 0.3, 0.02, 8.2);
   core.userData.flameCore = true;
 
   const emberFly = new THREE.MeshStandardMaterial({
