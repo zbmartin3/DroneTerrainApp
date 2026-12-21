@@ -98,9 +98,9 @@ export function stoneTexture(seed: number): THREE.CanvasTexture | null {
     const grain = (fbm(x / (5.4 + hash(seed + 3) * 4), y / (6.1 + hash(seed + 4) * 3.5), seed + 19, 3) - 0.5) * 18;
     const seam = Math.abs(fbm(x / (28 + hash(seed + 6) * 16) + mineral * 1.8, y / (14 + hash(seed + 7) * 10), seed + 27, 3) - 0.5);
     const chip = fbm(x / (11 + hash(seed + 8) * 8), y / (9 + hash(seed + 9) * 7), seed + 41, 2);
-    let r = warm ? 102 + region * 52 : 78 + region * 44;
-    let g = warm ? 90 + region * 38 : 76 + region * 36;
-    let b = warm ? 72 + region * 28 : 74 + region * 30;
+    let r = warm ? 128 + region * 48 : 108 + region * 42;
+    let g = warm ? 114 + region * 36 : 104 + region * 34;
+    let b = warm ? 92 + region * 26 : 98 + region * 28;
     r += (n - 0.5) * 22 + grain;
     g += (n - 0.5) * 18 + grain * 0.85;
     b += (n - 0.5) * 14 + grain * 0.7;
@@ -287,12 +287,12 @@ export function leafSurfaceTexture(seed: number): THREE.CanvasTexture | null {
   if (!ctx) return null;
   const image = ctx.createImageData(128, 128);
   const palettes: Array<readonly [number, number, number]> = [
-    [78, 138, 52],
-    [102, 154, 58],
-    [64, 124, 48],
-    [132, 148, 62],
-    [88, 132, 46],
-    [118, 146, 56],
+    [96, 158, 58],
+    [118, 172, 64],
+    [82, 146, 52],
+    [148, 164, 68],
+    [104, 152, 50],
+    [132, 164, 60],
   ];
   const base = palettes[Math.floor(hash(seed) * palettes.length)] ?? palettes[0]!;
   for (let y = 0; y < 128; y += 1) {
@@ -302,13 +302,13 @@ export function leafSurfaceTexture(seed: number): THREE.CanvasTexture | null {
       const midU = (u - 0.5) * 18;
       const veinU = (u - 0.5) * 7.2;
       const mid = Math.exp(-(midU * midU));
-      const lateral = Math.abs(Math.sin(v * (7.4 + hash(seed) * 3) + seed + (u - 0.5) * 2.4));
-      const branch = lateral > 0.78 ? Math.exp(-(veinU * veinU * 0.35)) * (1 - mid) * ((lateral - 0.78) / 0.22) : 0;
-      const fine = Math.abs(Math.sin((u * 18 + v * 9) + seed)) > 0.92 ? 0.35 : 0;
+      const lateral = Math.abs(Math.sin(v * (8.2 + hash(seed) * 3) + seed + (u - 0.5) * 3.1));
+      const branch = lateral > 0.7 ? Math.exp(-(veinU * veinU * 0.28)) * (1 - mid) * ((lateral - 0.7) / 0.3) : 0;
+      const fine = Math.abs(Math.sin((u * 22 + v * 11) + seed)) > 0.9 ? 0.45 : 0;
       const mottling = (fbm(x / 14, y / 13, seed, 4) - 0.5) * 28;
       const blotch = fbm(x / 22, y / 19, seed + 4, 3);
       const i = (y * 128 + x) * 4;
-      const vein = mid * 36 + branch * 22 + fine * 10;
+      const vein = mid * 48 + branch * 30 + fine * 14;
       image.data[i] = clampByte(base[0] + mottling - vein + (blotch - 0.5) * 16);
       image.data[i + 1] = clampByte(base[1] + mottling * 1.05 - vein * 0.72 + (blotch - 0.5) * 12);
       image.data[i + 2] = clampByte(base[2] + mottling * 0.45 - vein * 0.28);
@@ -388,10 +388,10 @@ export function fireTexture(seed = 1): THREE.CanvasTexture | null {
       const body = Math.max(0, 1 - Math.pow(edge, 1.45));
       const tipFade = Math.min(1, fromBase * 3.2 + 0.08);
       const tongue = fbm(x / 5.5, y / 8.5, seed + 9, 3);
-      let alpha = Math.pow(body, 1.05) * tipFade * (0.22 + breakUp * 0.78);
-      if (breakUp < 0.38 && fromBase < 0.82) alpha *= 0.18 + breakUp;
-      if (tongue < 0.34 && fromBase < 0.7) alpha *= 0.25 + tongue;
-      if (fromBase < 0.18) alpha *= 0.35 + fromBase * 2.4;
+      let alpha = Math.pow(body, 0.95) * tipFade * (0.42 + breakUp * 0.58);
+      if (breakUp < 0.34 && fromBase < 0.82) alpha *= 0.4 + breakUp;
+      if (tongue < 0.3 && fromBase < 0.7) alpha *= 0.45 + tongue;
+      if (fromBase < 0.14) alpha *= 0.5 + fromBase * 2.2;
       const heat = body * (0.22 + 0.78 * fromBase) * (0.72 + n * 0.28);
       let r = 196;
       let g = 26;
