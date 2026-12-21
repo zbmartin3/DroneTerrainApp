@@ -30,41 +30,41 @@ function addMesh(
 
 function firepit(): THREE.Group {
   const group = new THREE.Group();
-  addMesh(group, new THREE.CylinderGeometry(0.72, 0.78, 0.28, 18), standard(0x6b5a4a), [0, 0.14, 0]);
-  addMesh(group, new THREE.CylinderGeometry(0.48, 0.48, 0.12, 16), standard(0x2a211c), [0, 0.3, 0]);
+  addMesh(group, new THREE.CylinderGeometry(2.1, 2.3, 0.7, 18), standard(0x8a6d55), [0, 0.35, 0]);
+  addMesh(group, new THREE.CylinderGeometry(1.35, 1.35, 0.28, 16), standard(0x2a211c), [0, 0.78, 0]);
   addMesh(
     group,
-    new THREE.ConeGeometry(0.22, 0.55, 8),
-    standard(0xe07030, { emissive: 0x8a2a08, emissiveIntensity: 0.55, roughness: 0.4 }),
-    [0, 0.62, 0],
+    new THREE.ConeGeometry(0.7, 1.6, 8),
+    standard(0xff7a32, { emissive: 0xc43a08, emissiveIntensity: 0.7, roughness: 0.4 }),
+    [0, 1.7, 0],
   );
   return group;
 }
 
 function plant(): THREE.Group {
   const group = new THREE.Group();
-  addMesh(group, new THREE.CylinderGeometry(0.08, 0.12, 0.7, 8), standard(0x5a3b24), [0, 0.35, 0]);
-  addMesh(group, new THREE.SphereGeometry(0.55, 12, 10), standard(0x3f7a3a), [0, 0.95, 0]);
-  addMesh(group, new THREE.SphereGeometry(0.38, 10, 8), standard(0x4f8f42), [0.28, 0.82, 0.1]);
-  addMesh(group, new THREE.SphereGeometry(0.32, 10, 8), standard(0x356b32), [-0.24, 0.78, -0.12]);
+  addMesh(group, new THREE.CylinderGeometry(0.22, 0.32, 1.8, 8), standard(0x6a4528), [0, 0.9, 0]);
+  addMesh(group, new THREE.SphereGeometry(1.5, 12, 10), standard(0x3f9a3a), [0, 2.5, 0]);
+  addMesh(group, new THREE.SphereGeometry(1.05, 10, 8), standard(0x54b048), [0.8, 2.15, 0.25]);
+  addMesh(group, new THREE.SphereGeometry(0.9, 10, 8), standard(0x2f7a32), [-0.7, 2.05, -0.3]);
   return group;
 }
 
 function roof(): THREE.Group {
   const group = new THREE.Group();
-  const post = standard(0x8a6a45);
-  const cover = standard(0x6d4c3a);
+  const post = standard(0xc4a06a);
+  const cover = standard(0xb85a3a);
   const posts: Array<readonly [number, number]> = [
-    [-1.5, -1.05],
-    [1.5, -1.05],
-    [-1.5, 1.05],
-    [1.5, 1.05],
+    [-3.6, -2.5],
+    [3.6, -2.5],
+    [-3.6, 2.5],
+    [3.6, 2.5],
   ];
   for (const [x, z] of posts) {
-    addMesh(group, new THREE.CylinderGeometry(0.08, 0.09, 2.2, 8), post, [x, 1.1, z]);
+    addMesh(group, new THREE.CylinderGeometry(0.18, 0.2, 4.4, 8), post, [x, 2.2, z]);
   }
-  addMesh(group, new THREE.BoxGeometry(3.5, 0.12, 2.5), cover, [0, 2.26, 0]);
-  addMesh(group, new THREE.BoxGeometry(3.7, 0.08, 0.18), cover, [0, 2.36, 1.2]);
+  addMesh(group, new THREE.BoxGeometry(8.2, 0.28, 5.8), cover, [0, 4.5, 0]);
+  addMesh(group, new THREE.BoxGeometry(8.6, 0.16, 0.35), cover, [0, 4.72, 2.8]);
   return group;
 }
 
