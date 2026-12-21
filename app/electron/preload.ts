@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import { IPC } from "../shared/channels.ts";
+import type { DesignOverlay } from "../shared/design-overlay.ts";
 import type { AppSnapshot, DroneTerrainApi, JobPreset, SavedJob, ViewerJob } from "../shared/types.ts";
 
 const api: DroneTerrainApi = {
@@ -29,6 +30,12 @@ const api: DroneTerrainApi = {
   engineStatus: () => ipcRenderer.invoke(IPC.engineStatus) as Promise<{ ok: true; label: string } | { ok: false; message: string }>,
   logViewerMemory: (preset: JobPreset) =>
     ipcRenderer.invoke(IPC.logMemory, preset) as Promise<{ ok: true } | { ok: false; message: string }>,
+  loadDesignOverlay: (jobId: string) =>
+    ipcRenderer.invoke(IPC.loadDesignOverlay, jobId) as Promise<
+      { ok: true; overlay: DesignOverlay; warning: string | null } | { ok: false; message: string }
+    >,
+  saveDesignOverlay: (jobId: string, overlay: DesignOverlay) =>
+    ipcRenderer.invoke(IPC.saveDesignOverlay, { jobId, overlay }) as Promise<{ ok: true } | { ok: false; message: string }>,
 };
 
 contextBridge.exposeInMainWorld("droneTerrain", api);
