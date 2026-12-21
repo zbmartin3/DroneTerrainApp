@@ -259,8 +259,8 @@ export function seatOnGround(
   return seatFromPlane(plane);
 }
 
-const NEAR_GROUND_RADII = [0.12, 0.18, 0.28, 0.36, 0.48, 0.6, 0.75, 0.9, 1.15, 1.45, 1.8, 2.2];
-const NEAR_GROUND_ANGLES = 16;
+const NEAR_GROUND_RADII = [0.04, 0.06, 0.08, 0.1, 0.13, 0.16, 0.2, 0.26, 0.34, 0.44, 0.56, 0.7, 0.88, 1.1, 1.4, 1.75, 2.2];
+const NEAR_GROUND_ANGLES = 48;
 
 /**
  * Sample the surface, then the nearest valid ground when the mesh has a hole.
@@ -301,8 +301,8 @@ export function sampleGroundNear(
   let rimY = bestY;
   let rimX = bestX;
   let rimZ = bestZ;
-  for (let step = 1; step <= 12; step += 1) {
-    const t = 1 - step / 13;
+  for (let step = 1; step <= 16; step += 1) {
+    const t = 1 - step / 17;
     const sampleX = x + (bestX - x) * t;
     const sampleZ = z + (bestZ - z) * t;
     const y = sampleY(sampleX, sampleZ);
@@ -311,15 +311,20 @@ export function sampleGroundNear(
     rimX = sampleX;
     rimZ = sampleZ;
   }
-  // Cheap local refine around the walked-back rim. Solid-ground hits never reach here.
-  for (let dx = -0.16; dx <= 0.16 + 1e-9; dx += 0.04) {
-    for (let dz = -0.16; dz <= 0.16 + 1e-9; dz += 0.04) {
-      const sampleX = rimX + dx;
-      const sampleZ = rimZ + dz;
+  // Local refine around the walked-back rim. The neighborhood stays fixed so the
+  // search cannot walk downhill along a slope. Solid-ground hits never reach here.
+  const originX = rimX;
+  const originZ = rimZ;
+  let rimDist = Math.hypot(rimX - x, rimZ - z);
+  for (let dx = -0.12; dx <= 0.12 + 1e-9; dx += 0.03) {
+    for (let dz = -0.12; dz <= 0.12 + 1e-9; dz += 0.03) {
+      const sampleX = originX + dx;
+      const sampleZ = originZ + dz;
       const y = sampleY(sampleX, sampleZ);
       if (y === null || !Number.isFinite(y)) continue;
       const dist = Math.hypot(sampleX - x, sampleZ - z);
-      if (dist + 1e-9 < Math.hypot(rimX - x, rimZ - z)) {
+      if (dist + 1e-9 < rimDist) {
+        rimDist = dist;
         rimY = y;
         rimX = sampleX;
         rimZ = sampleZ;
