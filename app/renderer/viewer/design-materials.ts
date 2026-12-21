@@ -162,38 +162,51 @@ export function barkTexture(seed = 4.2): THREE.CanvasTexture | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   paintFbm(ctx, 256, 256, seed, (n, x, y) => {
-    const ridge = Math.abs(Math.sin(x * 0.19 + fbm(x / 18, y / 40, seed, 3) * 4));
-    const furrow = ridge < 0.22 ? 0.45 : 1;
-    const r = (48 + n * 42 + ridge * 28) * furrow;
-    const g = (30 + n * 26 + ridge * 16) * furrow;
-    const b = (16 + n * 14 + ridge * 8) * furrow;
+    const ridge = Math.abs(Math.sin(x * 0.11 + fbm(x / 22, y / 48, seed, 3) * 3.2));
+    const plate = fbm(x / 30, y / 18, seed + 5, 3);
+    const furrow = ridge < 0.28 ? 0.28 : 0.72 + ridge * 0.4;
+    const r = (78 + n * 50 + plate * 36) * furrow;
+    const g = (48 + n * 30 + plate * 20) * furrow;
+    const b = (24 + n * 16 + plate * 10) * furrow;
     return [r, g, b];
   });
-  ctx.strokeStyle = "rgba(18, 10, 6, 0.78)";
-  ctx.lineWidth = 2.2;
-  for (let x = 6; x < 256; x += 9) {
+  ctx.strokeStyle = "rgba(12, 6, 3, 0.88)";
+  ctx.lineWidth = 3.4;
+  for (let x = 4; x < 256; x += 14) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
-    for (let y = 0; y <= 256; y += 6) {
-      ctx.lineTo(x + Math.sin(y * 0.14 + x * 0.3) * 3.6 + (hash(seed + x + y) - 0.5) * 1.4, y);
+    for (let y = 0; y <= 256; y += 5) {
+      ctx.lineTo(x + Math.sin(y * 0.11 + x * 0.25) * 5.2 + (hash(seed + x + y) - 0.5) * 2.2, y);
     }
     ctx.stroke();
   }
-  ctx.strokeStyle = "rgba(168, 122, 74, 0.32)";
-  ctx.lineWidth = 1.1;
-  for (let y = 8; y < 256; y += 14) {
+  ctx.strokeStyle = "rgba(196, 148, 88, 0.42)";
+  ctx.lineWidth = 1.6;
+  for (let x = 10; x < 256; x += 14) {
     ctx.beginPath();
-    ctx.moveTo(0, y + hash(seed + y) * 4);
-    ctx.lineTo(256, y + 2);
+    ctx.moveTo(x, 0);
+    for (let y = 0; y <= 256; y += 8) {
+      ctx.lineTo(x + 3 + Math.sin(y * 0.09 + x) * 2.4, y);
+    }
     ctx.stroke();
   }
-  for (let i = 0; i < 7; i += 1) {
-    ctx.fillStyle = "rgba(28, 16, 10, 0.55)";
+  ctx.strokeStyle = "rgba(40, 22, 12, 0.55)";
+  ctx.lineWidth = 1.4;
+  for (let y = 10; y < 256; y += 22) {
     ctx.beginPath();
-    ctx.ellipse(hash(seed + i * 4) * 256, hash(seed + i * 6) * 256, 5, 8, 0.2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(0, y + hash(seed + y) * 6);
+    ctx.lineTo(256, y + 3);
+    ctx.stroke();
   }
-  return textureFromCanvas(canvas, 1.6, 2.4);
+  for (let i = 0; i < 9; i += 1) {
+    ctx.fillStyle = "rgba(22, 12, 8, 0.62)";
+    ctx.beginPath();
+    ctx.ellipse(hash(seed + i * 4) * 256, hash(seed + i * 6) * 256, 7, 11, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(160, 112, 64, 0.35)";
+    ctx.stroke();
+  }
+  return textureFromCanvas(canvas, 1.1, 1.8);
 }
 
 export function charredBarkTexture(): THREE.CanvasTexture | null {
@@ -204,8 +217,8 @@ export function charredBarkTexture(): THREE.CanvasTexture | null {
   paintFbm(ctx, 256, 256, 8.8, (n, x, y) => {
     const crack = Math.abs(fbm(x / 16, y / 22, 12, 3) - 0.5);
     const ember = crack < 0.04 && n > 0.45;
-    if (ember) return [180 + n * 50, 48 + n * 30, 10];
-    return [18 + n * 22, 14 + n * 14, 10 + n * 8];
+    if (ember) return [210 + n * 40, 62 + n * 28, 12];
+    return [10 + n * 14, 8 + n * 10, 6 + n * 6];
   });
   ctx.strokeStyle = "rgba(8, 6, 4, 0.7)";
   ctx.lineWidth = 2;

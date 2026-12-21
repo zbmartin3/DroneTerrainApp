@@ -95,7 +95,7 @@ function logGeometry(seed: number, length: number, radiusA: number, radiusB: num
     const radial = Math.hypot(x, z);
     if (radial < 1e-5) continue;
     const angle = Math.atan2(z, x);
-    const ridge = 1 + Math.sin(angle * 7 + seed) * 0.07 + (hash(seed + i * 0.37) - 0.5) * 0.08;
+    const ridge = 1 + Math.sin(angle * 6 + seed) * 0.14 + (hash(seed + i * 0.37) - 0.5) * 0.12;
     const along = (y + half) / length;
     const taper = 1 + Math.sin(along * Math.PI) * 0.04;
     position.setX(i, Math.cos(angle) * radial * ridge * taper);
@@ -117,8 +117,8 @@ function brokenEndGeometry(seed: number, radius: number): THREE.BufferGeometry {
       position.setZ(i, (hash(seed) - 0.5) * radius * 0.18);
       continue;
     }
-    const jag = 0.78 + hash(seed + i * 1.9) * 0.34;
-    const chip = (hash(seed + i * 3.1) - 0.45) * radius * 0.42;
+    const jag = 0.62 + hash(seed + i * 1.9) * 0.55;
+    const chip = (hash(seed + i * 3.1) - 0.35) * radius * 0.7;
     position.setXYZ(i, x * jag, y * jag, chip);
   }
   position.needsUpdate = true;
@@ -224,12 +224,12 @@ function addLog(
   const dirZ = Math.cos(yaw);
   const half = length / 2;
   addMesh(group, brokenEndGeometry(seed + 1, radiusA * 0.98), end, [x + dirX * half, y, z + dirZ * half], [0, yaw, 0]);
-  addMesh(group, brokenEndGeometry(seed + 2, radiusB * 0.98), end, [x - dirX * half, y, z - dirZ * half], [
+  addMesh(group, brokenEndGeometry(seed + 2, radiusB * 0.98), char, [x - dirX * half, y, z - dirZ * half], [
     0,
     yaw + Math.PI,
     0,
   ]);
-  const charLen = length * 0.42;
+  const charLen = length * 0.55;
   const charred = addMesh(
     group,
     logGeometry(seed + 4, charLen, radiusA * 1.03, radiusB * 0.96),
@@ -369,10 +369,10 @@ function firepit(): THREE.Group {
     emissiveIntensity: 0.35,
   });
   if (!char.map) char.color.set(0x1c1612);
-  addLog(group, bark, ends[0]!, char, 0.15, 0.175, 0.04, 0.42, 0.46, 0.04, 0.054, 1.2);
-  addLog(group, bark, ends[1]!, char, -0.14, 0.17, -0.05, 1.18, 0.44, 0.038, 0.052, 2.4);
-  addLog(group, bark, ends[2]!, char, 0.02, 0.19, 0.12, 2.15, 0.4, 0.034, 0.048, 3.6);
-  addLog(group, bark, ends[0]!, char, -0.03, 0.21, -0.11, 0.68, 0.38, 0.032, 0.046, 4.8);
+  addLog(group, bark, ends[0]!, char, 0.15, 0.178, 0.04, 0.42, 0.48, 0.048, 0.062, 1.2);
+  addLog(group, bark, ends[1]!, char, -0.14, 0.172, -0.05, 1.18, 0.46, 0.044, 0.06, 2.4);
+  addLog(group, bark, ends[2]!, char, 0.02, 0.192, 0.12, 2.15, 0.42, 0.04, 0.056, 3.6);
+  addLog(group, bark, ends[0]!, char, -0.03, 0.214, -0.11, 0.68, 0.4, 0.038, 0.052, 4.8);
 
   const flameMaps = [fireTexture(1.1), fireTexture(2.4), fireTexture(3.8), fireTexture(5.2)];
   const flames = flameMaps.map((map, index) => flameMaterial(map, 0.78 - index * 0.04));
@@ -419,9 +419,9 @@ function plant(): THREE.Group {
   const group = new THREE.Group();
   const bark = standardMap(barkTexture(7.4), 0x5a3a22, { roughness: 0.93 });
   if (!bark.map) bark.color.set(0x5a3a22);
-  const trunk = addMesh(group, logGeometry(9.1, 1.32, 0.042, 0.09), bark, [0, 0.66, 0]);
+  const trunk = addMesh(group, logGeometry(9.1, 1.32, 0.055, 0.11), bark, [0, 0.66, 0]);
   trunk.userData.log = true;
-  addMesh(group, logGeometry(9.4, 0.14, 0.07, 0.11), bark, [0, 0.07, 0]);
+  addMesh(group, logGeometry(9.4, 0.16, 0.09, 0.13), bark, [0, 0.08, 0]);
   const branches: Array<readonly [number, number, number, number, number, number, number]> = [
     [0.22, 1.22, 0.04, 0.12, 0, -0.82, 0.7],
     [-0.2, 1.18, -0.08, 0.16, 0.45, 0.88, 0.64],
@@ -431,7 +431,7 @@ function plant(): THREE.Group {
     [-0.14, 1.58, 0.14, -0.15, -0.5, 0.75, 0.44],
   ];
   for (const [x, y, z, rx, ry, rz, len] of branches) {
-    addMesh(group, logGeometry(x + y, len, 0.01, 0.024), bark, [x, y, z], [rx, ry, rz]);
+    addMesh(group, logGeometry(x + y, len, 0.014, 0.03), bark, [x, y, z], [rx, ry, rz]);
   }
 
   const leafMaps = [
@@ -564,18 +564,27 @@ export function seatRoofPosts(
     const baseHeight = typeof child.userData.baseHeight === "number" ? child.userData.baseHeight : ROOF_POST_HEIGHT;
     const postX = typeof child.userData.postX === "number" ? child.userData.postX : child.position.x;
     const postZ = typeof child.userData.postZ === "number" ? child.userData.postZ : child.position.z;
-    child.scale.set(1, 1, 1);
-    child.position.set(postX, baseHeight / 2, postZ);
-    child.updateMatrixWorld(true);
-    const bottomWorld = child.localToWorld(new THREE.Vector3(0, -baseHeight / 2, 0));
-    const overlayLocal = overlay.worldToLocal(bottomWorld.clone());
-    const groundY = sampleY(overlayLocal.x, overlayLocal.z);
-    if (groundY === null || !Number.isFinite(groundY)) return;
-    const groundWorld = overlay.localToWorld(new THREE.Vector3(overlayLocal.x, groundY, overlayLocal.z));
-    const groundInGroup = group.worldToLocal(groundWorld.clone());
-    const length = roofPostLength(baseHeight, groundInGroup.y);
-    child.scale.set(1, length / baseHeight, 1);
-    child.position.set(postX, groundInGroup.y + length / 2, postZ);
+    // A tilted roof moves the post foot in XZ as the post stretches, so reseat
+    // until the foot sits on the sampled ground, including the nearest rim of a hole.
+    for (let iter = 0; iter < 6; iter += 1) {
+      if (iter === 0) {
+        child.scale.set(1, 1, 1);
+        child.position.set(postX, baseHeight / 2, postZ);
+      }
+      child.updateMatrixWorld(true);
+      const bottomWorld = child.localToWorld(new THREE.Vector3(0, -baseHeight / 2, 0));
+      const overlayLocal = overlay.worldToLocal(bottomWorld.clone());
+      const groundY = sampleY(overlayLocal.x, overlayLocal.z);
+      if (groundY === null || !Number.isFinite(groundY)) return;
+      const groundWorld = overlay.localToWorld(new THREE.Vector3(overlayLocal.x, groundY, overlayLocal.z));
+      const groundInGroup = group.worldToLocal(groundWorld.clone());
+      const length = roofPostLength(baseHeight, groundInGroup.y);
+      child.scale.set(1, length / baseHeight, 1);
+      child.position.set(postX, groundInGroup.y + length / 2, postZ);
+      child.updateMatrixWorld(true);
+      const seatedBottom = child.localToWorld(new THREE.Vector3(0, -baseHeight / 2, 0));
+      if (Math.abs(seatedBottom.y - groundWorld.y) < 0.004) break;
+    }
   });
 }
 
