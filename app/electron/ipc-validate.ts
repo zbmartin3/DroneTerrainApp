@@ -5,7 +5,9 @@ import { IPC } from "../shared/channels.ts";
 import { isJobId } from "../shared/job-id.ts";
 import { JOB_PRESETS, type AppSnapshot, type JobPreset } from "../shared/types.ts";
 
-export type IpcDecision = { ok: true; preset?: JobPreset; jobId?: string } | { ok: false; message: string };
+export type IpcDecision =
+  | { ok: true; preset?: JobPreset; jobId?: string; overlay?: unknown }
+  | { ok: false; message: string };
 
 const PRESETS = new Set<string>(JOB_PRESETS);
 const NO_PAYLOAD = new Set<string>([
@@ -35,7 +37,7 @@ export function validateIpc(channel: unknown, payload: unknown, state: AppSnapsh
     }
     return { ok: true, preset: payload as JobPreset };
   }
-  if (channel === IPC.readJob || channel === IPC.exportJob || channel === IPC.deleteJob) {
+  if (channel === IPC.readJob || channel === IPC.exportJob || channel === IPC.deleteJob || channel === IPC.loadDesignOverlay) {
     if (typeof payload !== "string" || !isJobId(payload)) {
       return { ok: false, message: "Choose a saved model." };
     }
@@ -43,6 +45,19 @@ export function validateIpc(channel: unknown, payload: unknown, state: AppSnapsh
       return { ok: false, message: "Saved models cannot be opened while a job is running." };
     }
     return { ok: true, jobId: payload };
+  }
+  if (channel === IPC.saveDesignOverlay) {
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+      return { ok: false, message: "The design overlay could not be saved." };
+    }
+    const record = payload as { jobId?: unknown; overlay?: unknown };
+    if (typeof record.jobId !== "string" || !isJobId(record.jobId)) {
+      return { ok: false, message: "Choose a saved model." };
+    }
+    if (!BROWSE.has(state.phase)) {
+      return { ok: false, message: "Saved models cannot be opened while a job is running." };
+    }
+    return { ok: true, jobId: record.jobId, overlay: record.overlay };
   }
   if (channel === IPC.listJobs && !BROWSE.has(state.phase)) {
     return { ok: false, message: "Saved models cannot be opened while a job is running." };

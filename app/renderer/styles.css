@@ -233,13 +233,16 @@ h2 { font-size: 1.15rem; }
   display: grid;
   grid-template-columns: 1fr auto auto;
   gap: 0.4rem;
-  align-items: center;
+  align-items: start;
 }
 
 .saved-summary {
   margin: 0;
   color: #d9d0c3;
   font-size: 0.86rem;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .saved-list button {
@@ -272,9 +275,9 @@ h2 { font-size: 1.15rem; }
 .north-note { margin-left: auto; color: #e0a15a; }
 
 .viewer-tools {
-  flex: 0 0 7.4rem;
-  height: 7.4rem;
-  max-height: 7.4rem;
+  flex: 0 0 14.4rem;
+  height: 14.4rem;
+  max-height: 14.4rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem 0.8rem;
