@@ -89,7 +89,7 @@ function fieldstoneGeometry(seed: number, radius: number): THREE.BufferGeometry 
       ny: ny / len,
       nz: nz / len,
       // Clip only the outer silhouette so the packed ring stays closed.
-      dist: radius * (0.86 + hash(seed + 40 + p) * 0.1),
+      dist: radius * (0.83 + hash(seed + 40 + p) * 0.11),
     });
   }
   for (let i = 0; i < position.count; i += 1) {
@@ -113,7 +113,7 @@ function fieldstoneGeometry(seed: number, radius: number): THREE.BufferGeometry 
     for (const plane of planes) {
       const d = px * plane.nx + py * plane.ny + pz * plane.nz;
       if (d > plane.dist) {
-        const pull = (d - plane.dist) * 0.92;
+        const pull = (d - plane.dist) * 0.96;
         px -= plane.nx * pull;
         py -= plane.ny * pull;
         pz -= plane.nz * pull;
@@ -166,8 +166,8 @@ function logGeometry(
       const angle = Math.atan2(z, x);
       const oval = 1 + Math.sin(angle * 2 + seed) * 0.1 + Math.cos(angle * 3 - seed) * 0.06;
       const barkRidge =
-        Math.sin(angle * (5 + hash(seed + 10) * 3) + along * 8) * 0.08 +
-        Math.sin(angle * 8 - along * 12 + seed) * 0.045;
+        Math.sin(angle * (5 + hash(seed + 10) * 3) + along * 8) * 0.11 +
+        Math.sin(angle * 8 - along * 12 + seed) * 0.06;
       const grain = (hash(seed + Math.round(along * 11) * 2.4 + Math.round(angle * 2.1)) - 0.5) * 0.14;
       const swell = 1 + Math.sin(along * Math.PI) * (0.06 + hash(seed + 4) * 0.11) + knot + knot2 + grain + barkRidge;
       position.setX(i, Math.cos(angle) * radial * oval * swell + ox);
@@ -209,11 +209,11 @@ function brokenEndGeometry(seed: number, radius: number): THREE.BufferGeometry {
 }
 
 function leafVolumeGeometry(width: number, height: number, seed: number): THREE.BufferGeometry {
-  const rows = 16;
-  const cols = 10;
-  const thickness = 0.02 + hash(seed) * 0.01;
-  const bend = 0.05 + hash(seed + 2) * 0.045;
-  const twist = (hash(seed + 4) - 0.5) * 0.28;
+  const rows = 18;
+  const cols = 12;
+  const thickness = 0.026 + hash(seed) * 0.012;
+  const bend = 0.072 + hash(seed + 2) * 0.055;
+  const twist = (hash(seed + 4) - 0.5) * 0.34;
   const asym = 0.8 + hash(seed + 6) * 0.36;
   const lance = hash(seed + 7);
   const lobe = hash(seed + 11);
@@ -222,19 +222,19 @@ function leafVolumeGeometry(width: number, height: number, seed: number): THREE.
   const uvs: number[] = [];
   const indices: number[] = [];
   const halfWidth = (t: number, side: number): number => {
-    const oval = Math.pow(Math.sin(Math.PI * Math.max(0.04, Math.min(0.98, t))), 0.46);
-    const spear = Math.sin(Math.PI * Math.pow(t, 0.64)) * (0.94 - t * 0.2);
-    const heart = oval * (0.8 + 0.26 * Math.sin(t * Math.PI));
-    let profile = lance > 0.7 ? spear : lance > 0.32 ? oval * (0.94 + 0.08 * (1 - t)) : heart;
-    if (lobe > 0.5) {
-      profile *= 1 + Math.sin(t * Math.PI * 2.1 + seed) * 0.1;
+    const oval = Math.pow(Math.sin(Math.PI * Math.max(0.07, Math.min(0.93, t))), 0.5);
+    const spear = Math.sin(Math.PI * Math.pow(t, 0.7)) * (0.96 - t * 0.16);
+    const heart = oval * (0.84 + 0.22 * Math.sin(t * Math.PI));
+    let profile = lance > 0.84 ? spear : lance > 0.4 ? oval * (0.96 + 0.06 * (1 - t)) : heart;
+    if (lobe > 0.42) {
+      profile *= 1 + Math.sin(t * Math.PI * 2.1 + seed) * 0.12;
     }
-    const serration = 1 + Math.sin(t * (8 + hash(seed + 5) * 5) + seed + side) * 0.07;
+    const serration = 1 + Math.sin(t * (7 + hash(seed + 5) * 4) + seed + side) * 0.045;
     const sideScale = side < 0 ? asym : 2 - asym;
     return width * 0.5 * Math.max(0.03, profile) * serration * sideScale;
   };
   const curlAt = (x: number, t: number): number =>
-    Math.sin(t * Math.PI) * bend + Math.abs(x) * 0.1 + x * twist * 0.14;
+    Math.sin(t * Math.PI) * bend + Math.abs(x) * 0.18 + x * twist * 0.16;
   const addGrid = (face: number): number => {
     const start = positions.length / 3;
     for (let r = 0; r <= rows; r += 1) {
@@ -319,10 +319,10 @@ function flameVolumeGeometry(width: number, height: number, seed: number): THREE
       const angle = (i / radial) * Math.PI * 2;
       const wobble =
         1 +
-        Math.sin(angle * 2 + seed + t * 6) * 0.2 +
-        Math.sin(angle * 5 - t * 10 + seed) * 0.11 +
-        Math.sin(angle * 8 + t * 14 + seed) * 0.06 +
-        (hash(seed + i * 1.7 + r * 0.4) - 0.5) * 0.07;
+        Math.sin(angle * 2 + seed + t * 6) * 0.22 +
+        Math.sin(angle * 5 - t * 10 + seed) * 0.13 +
+        Math.sin(angle * 8 + t * 14 + seed) * 0.07 +
+        (hash(seed + i * 1.7 + r * 0.4) - 0.5) * 0.08;
       positions.push(
         leanX + Math.cos(angle) * radius * wobble,
         y + Math.sin(angle * 3 + t * 8 + seed) * height * 0.018 * t,
@@ -715,7 +715,7 @@ function firepit(): THREE.Group {
   const char = standardMap(charredBarkTexture(), 0x1c1612, {
     roughness: 0.96,
     emissive: 0x6a220c,
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0.78,
     vertexColors: true,
   });
   if (!char.map) char.color.set(0x1c1612);
@@ -838,10 +838,10 @@ function plant(): THREE.Group {
       color: map ? (tints[index] ?? 0xffffff) : 0x6cbc48,
       vertexColors: true,
       side: THREE.DoubleSide,
-      roughness: 0.62,
+      roughness: 0.7,
       metalness: 0.0,
-      emissive: 0x243c14,
-      emissiveIntensity: 0.18,
+      emissive: 0x1e3412,
+      emissiveIntensity: 0.12,
     });
   });
 
@@ -854,7 +854,7 @@ function plant(): THREE.Group {
       leafVolumeGeometry(0.15 + hash(i) * 0.12, 0.18 + hash(i + 2) * 0.15, i + 0.4),
       leafMats[i % leafMats.length] ?? leafMats[0]!,
       [Math.cos(angle) * reach, y, Math.sin(angle) * reach],
-      [0.08 + hash(i) * 0.85, angle + hash(i + 3) * 1.4, 0.06 + hash(i + 5) * 0.8],
+      [0.18 + hash(i) * 1.05, angle + hash(i + 3) * 1.4, 0.12 + hash(i + 5) * 0.95],
     );
     leaf.castShadow = true;
   }
@@ -865,7 +865,7 @@ function plant(): THREE.Group {
       leafVolumeGeometry(0.16 + hash(i) * 0.06, 0.19 + hash(i + 2) * 0.07, i + 20),
       leafMats[(i + 3) % leafMats.length] ?? leafMats[0]!,
       [Math.cos(angle) * (0.12 + hash(i + 3) * 0.1), 1.08 + hash(i) * 0.34, Math.sin(angle) * (0.12 + hash(i + 4) * 0.1)],
-      [0.32 + hash(i) * 0.46, angle, 0.18 + hash(i + 1) * 0.36],
+      [0.38 + hash(i) * 0.52, angle, 0.22 + hash(i + 1) * 0.4],
     );
   }
 
