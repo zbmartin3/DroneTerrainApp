@@ -33,6 +33,26 @@ function currentMounts(runtimeDir: string): unknown[] {
   ];
 }
 
+function photoMount(sourceDir: string): unknown {
+  return { Type: "bind", Source: sourceDir, Destination: sourceDir, RW: false };
+}
+
+function writeExistingOverride(override: string, sourceDir: string): string {
+  const yaml = [
+    "# Generated per job. Bind mount only. Not a named volume.",
+    "services:",
+    "  nodeodm:",
+    "    volumes:",
+    "      - type: bind",
+    `        source: ${JSON.stringify(sourceDir)}`,
+    `        target: ${JSON.stringify(sourceDir)}`,
+    "        read_only: true",
+    "",
+  ].join("\n");
+  fs.writeFileSync(override, yaml, "utf8");
+  return yaml;
+}
+
 function scriptedRunner(state: {
   mounts: unknown[];
   calls: string[];
@@ -68,6 +88,15 @@ test("runtime mount staleness ignores unrelated container bind sources", () => {
     { Type: "bind", Source: path.join(os.homedir(), "homeassistant"), Destination: "/config", RW: true },
   ];
   assert.equal(runtimeMountsAreStale(unrelated as never, current), false);
+  const photo = "/tmp/photo-folder";
+  assert.equal(
+    runtimeMountsAreStale([...currentMounts(current), photoMount(photo)] as never, current),
+    false,
+  );
+  assert.equal(
+    runtimeMountsAreStale([...staleMounts("/tmp/old-runtime"), photoMount(photo)] as never, current),
+    true,
+  );
 });
 
 test("idle NodeODM with stale mounts is recreated against the new runtime only", async () => {
@@ -218,6 +247,127 @@ test("current mounts do not recreate NodeODM when no source bind is requested", 
   }
 });
 
+test("current runtime plus the same read-only photo source is not force-recreated", async () => {
+  const root = tempRoot();
+  try {
+    const runtimeDir = path.join(root, "runtime");
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    const composeFile = path.join(root, "compose.yaml");
+    fs.writeFileSync(composeFile, "name: droneterrain\n");
+    const sourceDir = path.join(root, "photos");
+    fs.mkdirSync(sourceDir, { recursive: true });
+    const override = path.join(runtimeDir, "compose.job-bind.yaml");
+    writeExistingOverride(override, sourceDir);
+    const composeUps: string[] = [];
+    await ensureNodeOdm(
+      { sourceDir },
+      {
+        runCommand: scriptedRunner({
+          mounts: [...currentMounts(runtimeDir), photoMount(sourceDir)],
+          calls: [],
+          composeUps,
+        }),
+        skipOrbStack: true,
+        skipImagePull: true,
+        idleState: async () => "idle",
+        waitHealthy: healthy,
+        runtimeDir,
+        composeFile,
+        composeOverride: override,
+        readlinkTmp: async () => "/var/www/data/upload-tmp",
+      },
+    );
+    assert.equal(composeUps.length, 1);
+    assert.equal((composeUps[0] ?? "").includes("--force-recreate"), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("busy NodeODM keeps its existing photo override and is not composed up", async () => {
+  const root = tempRoot();
+  try {
+    const runtimeDir = path.join(root, "runtime");
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    const composeFile = path.join(root, "compose.yaml");
+    fs.writeFileSync(composeFile, "name: droneterrain\n");
+    const currentSource = path.join(root, "photos-a");
+    const nextSource = path.join(root, "photos-b");
+    fs.mkdirSync(currentSource, { recursive: true });
+    fs.mkdirSync(nextSource, { recursive: true });
+    const override = path.join(runtimeDir, "compose.job-bind.yaml");
+    const before = writeExistingOverride(override, currentSource);
+    const composeUps: string[] = [];
+    const calls: string[] = [];
+    await assert.rejects(
+      ensureNodeOdm(
+        { sourceDir: nextSource },
+        {
+          runCommand: scriptedRunner({
+            mounts: [...currentMounts(runtimeDir), photoMount(currentSource)],
+            calls,
+            composeUps,
+          }),
+          skipOrbStack: true,
+          skipImagePull: true,
+          idleState: async () => "busy",
+          waitHealthy: healthy,
+          runtimeDir,
+          composeFile,
+          composeOverride: override,
+          readlinkTmp: async () => "/var/www/data/upload-tmp",
+        },
+      ),
+      /refusing to recreate the NodeODM container/,
+    );
+    assert.equal(fs.readFileSync(override, "utf8"), before);
+    assert.deepEqual(composeUps, []);
+    assert.equal(calls.some((call) => /\bstop\b|\bdown\b|force-recreate|\bup\b/.test(call)), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("unknown NodeODM idle state keeps its existing photo override and is not composed up", async () => {
+  const root = tempRoot();
+  try {
+    const runtimeDir = path.join(root, "runtime");
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    const composeFile = path.join(root, "compose.yaml");
+    fs.writeFileSync(composeFile, "name: droneterrain\n");
+    const currentSource = path.join(root, "photos-a");
+    fs.mkdirSync(currentSource, { recursive: true });
+    const override = path.join(runtimeDir, "compose.job-bind.yaml");
+    const before = writeExistingOverride(override, currentSource);
+    const composeUps: string[] = [];
+    await assert.rejects(
+      ensureNodeOdm(
+        {},
+        {
+          runCommand: scriptedRunner({
+            mounts: [...currentMounts(runtimeDir), photoMount(currentSource)],
+            calls: [],
+            composeUps,
+          }),
+          skipOrbStack: true,
+          skipImagePull: true,
+          idleState: async () => "unknown",
+          waitHealthy: healthy,
+          runtimeDir,
+          composeFile,
+          composeOverride: override,
+          readlinkTmp: async () => "/var/www/data/upload-tmp",
+        },
+      ),
+      /refusing to recreate the NodeODM container/,
+    );
+    assert.equal(fs.readFileSync(override, "utf8"), before);
+    assert.deepEqual(composeUps, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("compose override quotes a source path that contains spaces", async () => {
   const root = tempRoot();
   try {
@@ -228,16 +378,14 @@ test("compose override quotes a source path that contains spaces", async () => {
     const sourceDir = path.join(root, "Swann Rdg Map");
     fs.mkdirSync(sourceDir, { recursive: true });
     const override = path.join(runtimeDir, "compose.job-bind.yaml");
+    const composeUps: string[] = [];
     await ensureNodeOdm(
       { sourceDir },
       {
         runCommand: scriptedRunner({
-          mounts: [
-            ...currentMounts(runtimeDir),
-            { Type: "bind", Source: sourceDir, Destination: sourceDir, RW: false },
-          ],
+          mounts: [...currentMounts(runtimeDir), photoMount(sourceDir)],
           calls: [],
-          composeUps: [],
+          composeUps,
         }),
         skipOrbStack: true,
         skipImagePull: true,
@@ -252,6 +400,8 @@ test("compose override quotes a source path that contains spaces", async () => {
     const yaml = fs.readFileSync(override, "utf8");
     assert.match(yaml, /source: ".*Swann Rdg Map"/);
     assert.match(yaml, /target: ".*Swann Rdg Map"/);
+    assert.equal(composeUps.length, 1);
+    assert.equal((composeUps[0] ?? "").includes("--force-recreate"), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

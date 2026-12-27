@@ -77,12 +77,12 @@ function runCompose(
   return run("docker", args, { env: composeProcessEnv() });
 }
 
-function writeOverride(sourceDir: string, runtimeDir: string, overrideFile: string): void {
+function overrideYaml(sourceDir: string): string {
   const resolved = path.resolve(sourceDir);
   if (!path.isAbsolute(resolved)) {
     throw new ComposeError(`source_dir is not absolute: ${sourceDir}`);
   }
-  const yaml = [
+  return [
     "# Generated per job. Bind mount only. Not a named volume.",
     "services:",
     "  nodeodm:",
@@ -93,12 +93,25 @@ function writeOverride(sourceDir: string, runtimeDir: string, overrideFile: stri
     "        read_only: true",
     "",
   ].join("\n");
+}
+
+function writeOverride(sourceDir: string, runtimeDir: string, overrideFile: string): void {
   fs.mkdirSync(runtimeDir, { recursive: true });
-  fs.writeFileSync(overrideFile, yaml, "utf8");
+  fs.writeFileSync(overrideFile, overrideYaml(sourceDir), "utf8");
 }
 
 function clearOverride(overrideFile: string): void {
   if (fs.existsSync(overrideFile)) fs.unlinkSync(overrideFile);
+}
+
+function overrideWouldChange(overrideFile: string, sourceDir: string | undefined): boolean {
+  if (sourceDir === undefined) return fs.existsSync(overrideFile);
+  if (!fs.existsSync(overrideFile)) return true;
+  try {
+    return fs.readFileSync(overrideFile, "utf8") !== overrideYaml(sourceDir);
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -258,21 +271,44 @@ function resolvedMountSource(source: string | undefined): string | null {
   return path.resolve(source);
 }
 
+function samePathBind(mount: MountInfo): boolean {
+  const source = resolvedMountSource(mount.Source);
+  if (source === null || mount.Destination === undefined || mount.Destination.length === 0) return false;
+  return path.resolve(mount.Destination) === source;
+}
+
+/**
+ * Per-job photo bind: read-only, source and destination are the same absolute
+ * folder, and that folder is not the runtime directory.
+ */
+function isPhotoSourceBind(mount: MountInfo, runtimeDir: string, dataSource: string | null): boolean {
+  if (mount.Type !== "bind" || mount.RW !== false || !samePathBind(mount)) return false;
+  const source = resolvedMountSource(mount.Source);
+  if (source === null) return false;
+  if (source === path.resolve(runtimeDir)) return false;
+  if (dataSource !== null && source === dataSource) return false;
+  return true;
+}
+
+function isRuntimeBind(mount: MountInfo, runtimeDir: string, dataSource: string | null): boolean {
+  if (mount.Type !== "bind") return false;
+  if (mount.Destination === "/var/www/data") return true;
+  if (!samePathBind(mount)) return false;
+  if (isPhotoSourceBind(mount, runtimeDir, dataSource)) return false;
+  const source = resolvedMountSource(mount.Source);
+  if (source === null) return false;
+  if (source === path.resolve(runtimeDir)) return true;
+  if (dataSource !== null && source === dataSource) return true;
+  return path.basename(source) === "runtime" && mount.RW !== false;
+}
+
 /** True when the NodeODM runtime binds are not the current workspace runtime. */
 export function runtimeMountsAreStale(mounts: readonly MountInfo[], runtimeDir: string): boolean {
   const expected = path.resolve(runtimeDir);
   const dataMount = mounts.find((mount) => mount.Type === "bind" && mount.Destination === "/var/www/data");
-  if (dataMount !== undefined) {
-    const source = resolvedMountSource(dataMount.Source);
-    if (source !== expected) return true;
-  }
-  const runtimeBinds = mounts.filter((mount) => {
-    if (mount.Type !== "bind") return false;
-    const source = resolvedMountSource(mount.Source);
-    const destination = mount.Destination;
-    if (source === null || destination === undefined) return false;
-    return destination === "/var/www/data" || destination === source;
-  });
+  const dataSource = dataMount === undefined ? null : resolvedMountSource(dataMount.Source);
+  if (dataSource !== null && dataSource !== expected) return true;
+  const runtimeBinds = mounts.filter((mount) => isRuntimeBind(mount, runtimeDir, dataSource));
   if (runtimeBinds.length === 0) return true;
   return runtimeBinds.some((mount) => resolvedMountSource(mount.Source) !== expected);
 }
@@ -377,8 +413,6 @@ export async function ensureNodeOdm(
   if (!fs.existsSync(runtimeDir)) {
     throw new ComposeError(`runtime directory does not exist: ${runtimeDir}`);
   }
-  if (options.sourceDir !== undefined) writeOverride(options.sourceDir, runtimeDir, overrideFile);
-  else clearOverride(overrideFile);
 
   const existing = await containerId(run, composeFile, overrideFile);
   let recreate = existing === null;
@@ -389,7 +423,8 @@ export async function ensureNodeOdm(
     if (staleRuntime) recreate = true;
     else if (options.sourceDir !== undefined) recreate = !sourceBindReady(mounts, options.sourceDir);
   }
-  if (recreate && existing !== null) {
+  const overrideChange = overrideWouldChange(overrideFile, options.sourceDir);
+  if (existing !== null && (recreate || overrideChange)) {
     const idle = control.idleState !== undefined ? await control.idleState() : await readIdleState();
     if (idle !== "idle") {
       throw new ComposeError(
@@ -399,6 +434,8 @@ export async function ensureNodeOdm(
       );
     }
   }
+  if (options.sourceDir !== undefined) writeOverride(options.sourceDir, runtimeDir, overrideFile);
+  else clearOverride(overrideFile);
   await composeUp(run, recreate, composeFile, overrideFile);
   const info =
     control.waitHealthy !== undefined
