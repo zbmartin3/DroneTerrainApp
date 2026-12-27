@@ -11,6 +11,7 @@ import { terrainModelUrl } from "../../shared/job-id.ts";
 import type { Measurement } from "../../shared/measure.ts";
 import type { ViewerJob } from "../../shared/types.ts";
 import { designReadout } from "../../shared/design-readout.ts";
+import { canvasForNewSession } from "./canvas.ts";
 import { TerrainSession, type DesignUpdate, type MeasureUpdate } from "./mount.ts";
 
 interface TerrainViewerProps {
@@ -42,8 +43,12 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
   const overlayReady = useRef(false);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return undefined;
+    const mounted = canvasRef.current;
+    if (!mounted) return undefined;
+    // React StrictMode remounts this effect on the same canvas. dispose()
+    // loses that canvas WebGL context, so the next session needs a fresh node.
+    const canvas = canvasForNewSession(mounted);
+    canvasRef.current = canvas;
     overlayReady.current = false;
     const session = new TerrainSession({
       canvas,
