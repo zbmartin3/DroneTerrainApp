@@ -225,7 +225,7 @@ function registerIpc(): void {
 
 const quitGate = createQuitGate({
   viewerOnly: process.env.DRONE_TERRAIN_VIEWER_ONLY === "1",
-  shutdown: () => downNodeOdmIfSafe(),
+  shutdown: () => downNodeOdmIfSafe({ localJobActive: () => controller.isJobActive() }),
   exit: () => app.exit(0),
 });
 

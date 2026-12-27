@@ -68,6 +68,11 @@ export class AppController {
     return this.snapshot;
   }
 
+  /** True while this process is preparing or submitting its own job. */
+  isJobActive(): boolean {
+    return this.jobActive;
+  }
+
   private dispatch(event: MachineEvent): void {
     this.snapshot = reduce(this.snapshot, event);
     console.log(`m2-phase ${this.snapshot.phase}`);

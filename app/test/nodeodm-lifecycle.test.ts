@@ -8,6 +8,7 @@ import type { CommandRunner } from "../../pipeline/src/command.ts";
 import {
   STALE_MOUNT_DEFERRED_MESSAGE,
   ensureNodeOdm,
+  readSharedNodeOdmIdleState,
   runtimeMountsAreStale,
 } from "../../pipeline/src/lifecycle.ts";
 import { defaultWorkspaceRoot, legacyWorkspaceRoot } from "../../pipeline/src/legacy-paths.ts";
@@ -133,6 +134,64 @@ test("idle NodeODM with stale mounts is recreated against the new runtime only",
     assert.match(composeUps[0] ?? "", /-p droneterrain/);
     assert.equal(calls.some((call) => /homeassistant|opus-local-db|compose .*down/.test(call)), false);
     assert.equal(runtimeDir.startsWith(defaultWorkspaceRoot(os.homedir())), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("stale NodeODM is recreated when every listed task is terminal", async () => {
+  const root = tempRoot();
+  try {
+    const runtimeDir = path.join(root, "runtime");
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    const composeFile = path.join(root, "compose.yaml");
+    fs.writeFileSync(composeFile, "name: droneterrain\n");
+    const override = path.join(runtimeDir, "compose.job-bind.yaml");
+    const composeUps: string[] = [];
+    const fetchImpl = (async (input: Parameters<typeof fetch>[0]) => {
+      const url = String(input);
+      if (url.endsWith("/task/list")) {
+        return new Response(
+          JSON.stringify([
+            { uuid: "11111111-1111-4111-8111-111111111111" },
+            { uuid: "22222222-2222-4222-8222-222222222222" },
+            { uuid: "33333333-3333-4333-8333-333333333333" },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      const codes: Record<string, number> = {
+        "11111111-1111-4111-8111-111111111111": 40,
+        "22222222-2222-4222-8222-222222222222": 30,
+        "33333333-3333-4333-8333-333333333333": 50,
+      };
+      const match = /\/task\/([^/]+)\/info$/.exec(url);
+      const uuid = match?.[1] ?? "";
+      return new Response(JSON.stringify({ uuid, status: { code: codes[uuid] } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    await ensureNodeOdm(
+      {},
+      {
+        runCommand: scriptedRunner({
+          mounts: staleMounts(path.join(legacyWorkspaceRoot(os.homedir()), "runtime")),
+          calls: [],
+          composeUps,
+        }),
+        skipOrbStack: true,
+        skipImagePull: true,
+        idleState: () => readSharedNodeOdmIdleState(fetchImpl),
+        waitHealthy: healthy,
+        runtimeDir,
+        composeFile,
+        composeOverride: override,
+        readlinkTmp: async () => "/var/www/data/upload-tmp",
+      },
+    );
+    assert.equal(composeUps.length, 1);
+    assert.match(composeUps[0] ?? "", /--force-recreate/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

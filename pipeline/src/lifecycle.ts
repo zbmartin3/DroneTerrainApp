@@ -316,16 +316,44 @@ export function runtimeMountsAreStale(mounts: readonly MountInfo[], runtimeDir: 
 export const STALE_MOUNT_DEFERRED_MESSAGE =
   "NodeODM is still bound to the previous workspace folder. It was left running because a job is active or its idle state could not be determined. Other containers were not changed.";
 
-function taskLooksActive(item: unknown): boolean {
-  if (item === null || typeof item !== "object") return true;
-  const status = (item as { status?: { code?: number } }).status;
-  const code = status?.code;
-  // A task that exists without a terminal status may still be submitting.
-  if (typeof code !== "number") return true;
-  return code === 10 || code === 20;
+function listedTaskUuid(item: unknown): string | null {
+  if (item === null || typeof item !== "object") return null;
+  const uuid = (item as { uuid?: unknown }).uuid;
+  return typeof uuid === "string" && uuid.length > 0 ? uuid : null;
 }
 
-/** Live shared NodeODM task list. Workspace tasks.json is not consulted. */
+function taskInfoState(body: unknown, uuid: string): NodeOdmIdleState | "gone" {
+  if (body === null || typeof body !== "object") return "unknown";
+  const record = body as { error?: unknown; uuid?: unknown; status?: { code?: unknown } };
+  if (typeof record.error === "string") {
+    // NodeODM 3.6.2 answers a missing task with HTTP 200 and `{ error: "<uuid> not found" }`.
+    return record.error.includes("not found") ? "gone" : "unknown";
+  }
+  if (record.uuid !== undefined && record.uuid !== uuid) return "unknown";
+  const code = record.status?.code;
+  if (code === 10 || code === 20) return "busy";
+  if (code === 30 || code === 40 || code === 50) return "idle";
+  return "unknown";
+}
+
+async function readListedTaskState(
+  uuid: string,
+  fetchImpl: typeof fetch,
+): Promise<NodeOdmIdleState | "gone"> {
+  try {
+    const response = await fetchImpl(`${NODEODM_URL}/task/${uuid}/info`);
+    if (!response.ok) return "unknown";
+    return taskInfoState(await response.json(), uuid);
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Live shared NodeODM idle state. NodeODM 3.6.2 `/task/list` returns only
+ * UUIDs, so each task is classified from `/task/:uuid/info`. Workspace
+ * tasks.json is not consulted.
+ */
 export async function readSharedNodeOdmIdleState(
   fetchImpl: typeof fetch = fetch,
 ): Promise<NodeOdmIdleState> {
@@ -334,7 +362,15 @@ export async function readSharedNodeOdmIdleState(
     if (!response.ok) return "unknown";
     const body: unknown = await response.json();
     if (!Array.isArray(body)) return "unknown";
-    return body.some((item) => taskLooksActive(item)) ? "busy" : "idle";
+    let sawUnknown = false;
+    for (const item of body) {
+      const uuid = listedTaskUuid(item);
+      if (uuid === null) return "unknown";
+      const state = await readListedTaskState(uuid, fetchImpl);
+      if (state === "busy") return "busy";
+      if (state === "unknown") sawUnknown = true;
+    }
+    return sawUnknown ? "unknown" : "idle";
   } catch {
     return "unknown";
   }
@@ -485,6 +521,7 @@ export async function downNodeOdm(): Promise<void> {
 export interface SafeShutdownControl {
   readonly idleState?: () => Promise<NodeOdmIdleState>;
   readonly otherInstanceRunning?: () => Promise<boolean>;
+  readonly localJobActive?: () => boolean;
   readonly down?: () => Promise<void>;
 }
 
@@ -496,6 +533,7 @@ export type SafeShutdownResult = "removed" | "left-running";
  * leaves the container running. Workspace tasks.json is ignored.
  */
 export async function downNodeOdmIfSafe(control: SafeShutdownControl = {}): Promise<SafeShutdownResult> {
+  if (control.localJobActive?.() === true) return "left-running";
   const otherInstance = control.otherInstanceRunning ?? otherDroneTerrainInstanceRunning;
   if (await otherInstance()) return "left-running";
   const idle = control.idleState !== undefined ? await control.idleState() : await readSharedNodeOdmIdleState();
