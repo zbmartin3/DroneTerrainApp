@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { readGeminiSlot } from "../electron/ai-provider.ts";
 import { workspaceRoot } from "../electron/workspace.ts";
@@ -53,7 +54,7 @@ test("Gemini slot reads runtime/ai-provider.json when the environment key is uns
 });
 
 test("runtime/ai-provider.json stays gitignored", () => {
-  const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
   const gitignore = fs.readFileSync(path.join(repoRoot, ".gitignore"), "utf8");
   assert.match(gitignore, /^runtime\/$/m);
 });

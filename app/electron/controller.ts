@@ -68,6 +68,11 @@ export class AppController {
     return this.snapshot;
   }
 
+  /** True while this process is preparing or submitting its own job. */
+  isJobActive(): boolean {
+    return this.jobActive;
+  }
+
   private dispatch(event: MachineEvent): void {
     this.snapshot = reduce(this.snapshot, event);
     console.log(`m2-phase ${this.snapshot.phase}`);
@@ -110,6 +115,10 @@ export class AppController {
       await ensureNodeOdm(sourceDir === null ? {} : { sourceDir });
     } catch (error) {
       console.error(error);
+      if (error instanceof Error && /previous workspace folder/.test(error.message)) {
+        this.dispatch({ type: "failed", error: plainError(error) });
+        return;
+      }
       const restarted = await this.recover(sourceDir);
       if (!restarted) {
         this.dispatch({ type: "failed", error: containerRecoveredError(false) });

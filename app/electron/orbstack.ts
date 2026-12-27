@@ -1,10 +1,14 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 
+import { resolveTool, withFinderToolPath } from "../../pipeline/src/tool-path.ts";
+
 function commandExists(name: string): boolean {
   try {
-    execFileSync("/usr/bin/which", [name], { stdio: "ignore" });
-    return true;
+    const env = withFinderToolPath();
+    const resolved = resolveTool(name, env);
+    fs.accessSync(resolved, fs.constants.X_OK);
+    return resolved !== name || name.includes("/");
   } catch {
     return false;
   }
@@ -18,7 +22,8 @@ export function orbStackInstalled(): boolean {
 
 export function orbStackLooksRunning(): boolean {
   try {
-    const output = execFileSync("orb", ["status"], { encoding: "utf8" });
+    const env = withFinderToolPath();
+    const output = execFileSync(resolveTool("orb", env), ["status"], { encoding: "utf8", env });
     return /Running/i.test(output);
   } catch {
     return false;

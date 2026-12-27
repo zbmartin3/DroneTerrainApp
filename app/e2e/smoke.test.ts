@@ -4,15 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { _electron as electron, type ElectronApplication, type Page } from "playwright";
 
 import { downNodeOdm } from "../../pipeline/src/index.ts";
+import { resolveTool, withFinderToolPath } from "../../pipeline/src/tool-path.ts";
 import { workspaceRoot } from "../electron/workspace.ts";
 
 const require = createRequire(import.meta.url);
 const electronPath = require("electron") as string;
-const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const evidenceDir = path.join(workspaceRoot(), "logs", "m2");
 
 function logLine(line: string): void {
@@ -127,7 +129,11 @@ test("fast preview of dev_sample reaches complete", { timeout: 900_000 }, async 
     } catch (error) {
       logLine(`down-error ${error instanceof Error ? error.message : String(error)}`);
     }
-    const listed = execFileSync("docker", ["ps", "-a", "--format", "{{.Names}} {{.Status}}"], { encoding: "utf8" });
+    const dockerEnv = withFinderToolPath();
+    const listed = execFileSync(resolveTool("docker", dockerEnv), ["ps", "-a", "--format", "{{.Names}} {{.Status}}"], {
+      encoding: "utf8",
+      env: dockerEnv,
+    });
     logLine(`docker-ps ${listed.trim() || "(empty)"}`);
     assert.equal(/nodeodm/i.test(listed), false);
   }

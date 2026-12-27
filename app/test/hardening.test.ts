@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { confirmTarget, createDialogGate } from "../electron/confirm-dialog.ts";
 import { memoryLogLine } from "../electron/process-memory.ts";
@@ -39,8 +40,9 @@ test("a second confirm while a sheet is open does not open another sheet", async
 });
 
 test("the packaged entry is precompiled JavaScript", () => {
-  const config = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "../../electron-builder.config.cjs"), "utf8");
-  const bundle = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "../scripts/bundle.ts"), "utf8");
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const config = fs.readFileSync(path.join(here, "../../electron-builder.config.cjs"), "utf8");
+  const bundle = fs.readFileSync(path.join(here, "../scripts/bundle.ts"), "utf8");
   assert.match(config, /main: "app\/dist\/main\.mjs"/);
   assert.match(config, /identity: "-"/);
   assert.match(bundle, /format: "esm"/);

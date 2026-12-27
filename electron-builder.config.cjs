@@ -20,7 +20,7 @@ module.exports = {
     // The repo has an app/ workspace. "." keeps the root package as the Electron app
     // so pipeline/ and the built renderer stay beside the main process.
     app: ".",
-    output: path.join(os.homedir(), "Documents", "DroneTerrainApp", "builds"),
+    output: path.join(os.homedir(), "Documents", "AI Projects", "DroneTerrainApp", "builds"),
   },
   extraMetadata: {
     main: "app/dist/main.mjs",

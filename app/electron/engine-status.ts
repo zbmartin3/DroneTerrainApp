@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 
+import { resolveTool, withFinderToolPath } from "../../pipeline/src/tool-path.ts";
+
 export interface EngineStatus {
   readonly orb: "running" | "stopped" | "unknown";
   readonly container: "running" | "exited" | "missing" | "unknown";
@@ -16,9 +18,10 @@ function captured(error: unknown): string {
 
 /** Read OrbStack and the NodeODM container without starting either one. */
 export function readEngineStatus(): EngineStatus {
+  const env = withFinderToolPath();
   let orb: EngineStatus["orb"] = "unknown";
   try {
-    const output = execFileSync("orb", ["status"], { encoding: "utf8" });
+    const output = execFileSync(resolveTool("orb", env), ["status"], { encoding: "utf8", env });
     orb = /Running/i.test(output) ? "running" : "stopped";
   } catch (error) {
     const text = captured(error);
@@ -31,9 +34,9 @@ export function readEngineStatus(): EngineStatus {
   if (orb === "running") {
     try {
       const listed = execFileSync(
-        "docker",
+        resolveTool("docker", env),
         ["ps", "-a", "--filter", "name=nodeodm", "--format", "{{.Status}}"],
-        { encoding: "utf8" },
+        { encoding: "utf8", env },
       );
       const line = listed.trim().split("\n").find((item) => item.length > 0) ?? "";
       if (line === "") container = "missing";

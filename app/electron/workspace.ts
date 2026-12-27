@@ -1,12 +1,14 @@
 import os from "node:os";
 import path from "node:path";
 
+import { defaultWorkspaceRoot } from "../../pipeline/src/legacy-paths.ts";
+
 /**
  * App workspace root.
  * `DRONE_TERRAIN_WORKSPACE_ROOT` when it is set, otherwise
- * `~/Documents/DroneTerrainApp` from `os.homedir()`. The pipeline constant is
- * not used here, so the packaged app does not depend on a home path baked
- * into source.
+ * `~/Documents/AI Projects/DroneTerrainApp` from `os.homedir()`. The pipeline
+ * constant is not used here, so the packaged app does not depend on a home
+ * path baked into source.
  * A non-empty relative value is rejected: `path.resolve` would otherwise
  * depend on the process working directory.
  */
@@ -20,7 +22,7 @@ export function resolveWorkspaceRoot(envValue: string | undefined, homeDir: stri
     }
     return path.resolve(trimmed);
   }
-  return path.join(homeDir, "Documents", "DroneTerrainApp");
+  return defaultWorkspaceRoot(homeDir);
 }
 
 export function workspaceRoot(): string {
