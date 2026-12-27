@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { downNodeOdm } from "../../pipeline/src/index.ts";
+import { downNodeOdmIfSafe } from "../../pipeline/src/index.ts";
+import { createQuitGate } from "./nodeodm-quit.ts";
 import { IPC } from "../shared/channels.ts";
 import type { AppSnapshot } from "../shared/types.ts";
 import { APP_PAGE_URL } from "./app-files.ts";
@@ -222,23 +223,16 @@ function registerIpc(): void {
   });
 }
 
-let shuttingDown = false;
+const quitGate = createQuitGate({
+  viewerOnly: process.env.DRONE_TERRAIN_VIEWER_ONLY === "1",
+  shutdown: () => downNodeOdmIfSafe(),
+  exit: () => app.exit(0),
+});
 
 app.on("before-quit", (event) => {
-  if (shuttingDown) return;
   event.preventDefault();
-  shuttingDown = true;
-  if (process.env.DRONE_TERRAIN_VIEWER_ONLY === "1") {
-    app.exit(0);
-    return;
-  }
-  void downNodeOdm()
-    .catch((error: unknown) => {
-      console.error(error);
-    })
-    .finally(() => {
-      app.exit(0);
-    });
+  if (quitGate.started()) return;
+  void quitGate.begin();
 });
 
 void app.whenReady().then(async () => {

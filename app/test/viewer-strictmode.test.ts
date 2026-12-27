@@ -65,11 +65,22 @@ async function readCanvasAttributes(page: { evaluate: (fn: () => unknown) => Pro
 test("dev StrictMode remount opens the saved job without losing the WebGL canvas", { timeout: 240_000 }, async () => {
   const isolated = copyJobIntoIsolatedWorkspace();
   await buildPreload();
-  const server = await createServer({ configFile: path.join(repoRoot, "app/vite.config.ts") });
-  await server.listen();
+  // Bind a free port so this viewer-only check can run while another app holds 5173.
+  const server = await createServer({
+    configFile: path.join(repoRoot, "app/vite.config.ts"),
+    server: { host: "127.0.0.1", port: 0, strictPort: false },
+  });
+  try {
+    await server.listen();
+  } catch (error) {
+    await server.close();
+    fs.rmSync(isolated, { recursive: true, force: true });
+    throw error;
+  }
   const url = server.resolvedUrls?.local?.[0];
   if (url === undefined) {
     await server.close();
+    fs.rmSync(isolated, { recursive: true, force: true });
     throw new Error("The renderer server did not report a local URL.");
   }
 
@@ -83,16 +94,16 @@ test("dev StrictMode remount opens the saved job without losing the WebGL canvas
   env.DRONE_TERRAIN_WORKSPACE_ROOT = isolated;
   delete env.ELECTRON_RUN_AS_NODE;
 
-  const app = await electron.launch({
-    executablePath: electronPath,
-    args: [path.join(repoRoot, "app/electron/bootstrap.cjs")],
-    cwd: repoRoot,
-    env,
-    timeout: 120_000,
-  });
-
+  let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
   const pageErrors: string[] = [];
   try {
+    app = await electron.launch({
+      executablePath: electronPath,
+      args: [path.join(repoRoot, "app/electron/bootstrap.cjs")],
+      cwd: repoRoot,
+      env,
+      timeout: 120_000,
+    });
     const page = await app.firstWindow();
     page.on("pageerror", (error) => pageErrors.push(String(error)));
     await page.waitForSelector('[data-testid="open-saved-models"]', { timeout: 60_000 });
@@ -129,7 +140,7 @@ test("dev StrictMode remount opens the saved job without losing the WebGL canvas
     assert.equal(pageErrors.some((text) => /precision|WebGLRenderer/i.test(text)), false, pageErrors.join("\n"));
     assert.ok(rootHtmlLen > 0, "React unmounted the viewer");
   } finally {
-    await app.close();
+    if (app !== undefined) await app.close();
     await server.close();
     fs.rmSync(isolated, { recursive: true, force: true });
   }

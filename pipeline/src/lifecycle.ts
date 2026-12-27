@@ -316,21 +316,32 @@ export function runtimeMountsAreStale(mounts: readonly MountInfo[], runtimeDir: 
 export const STALE_MOUNT_DEFERRED_MESSAGE =
   "NodeODM is still bound to the previous workspace folder. It was left running because a job is active or its idle state could not be determined. Other containers were not changed.";
 
-async function readIdleState(): Promise<NodeOdmIdleState> {
+function taskLooksActive(item: unknown): boolean {
+  if (item === null || typeof item !== "object") return true;
+  const status = (item as { status?: { code?: number } }).status;
+  const code = status?.code;
+  // A task that exists without a terminal status may still be submitting.
+  if (typeof code !== "number") return true;
+  return code === 10 || code === 20;
+}
+
+/** Live shared NodeODM task list. Workspace tasks.json is not consulted. */
+export async function readSharedNodeOdmIdleState(
+  fetchImpl: typeof fetch = fetch,
+): Promise<NodeOdmIdleState> {
   try {
-    const response = await fetch(`${NODEODM_URL}/task/list`);
+    const response = await fetchImpl(`${NODEODM_URL}/task/list`);
     if (!response.ok) return "unknown";
     const body: unknown = await response.json();
     if (!Array.isArray(body)) return "unknown";
-    const busy = body.some((item) => {
-      if (item === null || typeof item !== "object") return false;
-      const status = (item as { status?: { code?: number } }).status;
-      return status?.code === 10 || status?.code === 20;
-    });
-    return busy ? "busy" : "idle";
+    return body.some((item) => taskLooksActive(item)) ? "busy" : "idle";
   } catch {
     return "unknown";
   }
+}
+
+async function readIdleState(): Promise<NodeOdmIdleState> {
+  return readSharedNodeOdmIdleState();
 }
 
 async function composeUp(
@@ -468,6 +479,56 @@ export async function downNodeOdm(): Promise<void> {
     await runCompose(runCommand, ["compose", "-p", COMPOSE_PROJECT_NAME, "-f", COMPOSE_FILE, "down", "--remove-orphans"]);
   } catch (error) {
     throw new ComposeError("docker compose down failed", { cause: error });
+  }
+}
+
+export interface SafeShutdownControl {
+  readonly idleState?: () => Promise<NodeOdmIdleState>;
+  readonly otherInstanceRunning?: () => Promise<boolean>;
+  readonly down?: () => Promise<void>;
+}
+
+export type SafeShutdownResult = "removed" | "left-running";
+
+/**
+ * Remove the shared NodeODM container only when the live task list is idle
+ * and no other DroneTerrain app instance is open. Busy or unknown state
+ * leaves the container running. Workspace tasks.json is ignored.
+ */
+export async function downNodeOdmIfSafe(control: SafeShutdownControl = {}): Promise<SafeShutdownResult> {
+  const otherInstance = control.otherInstanceRunning ?? otherDroneTerrainInstanceRunning;
+  if (await otherInstance()) return "left-running";
+  const idle = control.idleState !== undefined ? await control.idleState() : await readSharedNodeOdmIdleState();
+  if (idle !== "idle") return "left-running";
+  const down = control.down ?? downNodeOdm;
+  await down();
+  return "removed";
+}
+
+export function processListHasOtherAppInstance(lines: readonly string[], selfPid: number): boolean {
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    const match = /^(\d+)\s+(.*)$/.exec(trimmed);
+    if (match === null) continue;
+    const pid = Number(match[1]);
+    const command = match[2] ?? "";
+    if (!Number.isFinite(pid) || pid === selfPid) continue;
+    const isMain =
+      command.includes("DroneTerrainApp.app/Contents/MacOS/DroneTerrainApp") ||
+      (command.includes("Electron") && command.includes("bootstrap.cjs") && !command.includes("Helper"));
+    if (isMain) return true;
+  }
+  return false;
+}
+
+async function otherDroneTerrainInstanceRunning(): Promise<boolean> {
+  try {
+    const result = await runCommand("/bin/ps", ["-ax", "-o", "pid=,command="]);
+    return processListHasOtherAppInstance(result.stdout.split("\n"), process.pid);
+  } catch {
+    // If the process list cannot be read, leave the shared container running.
+    return true;
   }
 }
 
