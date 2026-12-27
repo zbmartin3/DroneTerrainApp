@@ -2,7 +2,7 @@
   "version": "1.0.0",
   "locked_by": "Terrain-Coordinator",
   "locked_at": "2026-11-29T19:21:00-05:00",
-  "workspace_root": "/Users/zmartin/Documents/DroneTerrainApp",
+  "workspace_root": "/Users/zmartin/Documents/AI Projects/DroneTerrainApp",
   "github_repo": "https://github.com/zbmartin3/DroneTerrainApp",
   "change_control": "Any change to this file requires Terrain-Coordinator sign-off before merge.",
   "input": {
@@ -26,7 +26,7 @@
     }
   },
   "job_output": {
-    "directory": "/Users/zmartin/Documents/DroneTerrainApp/runtime/jobs/<job_id>/",
+    "directory": "/Users/zmartin/Documents/AI Projects/DroneTerrainApp/runtime/jobs/<job_id>/",
     "model_glb": {
       "path": "model.glb",
       "format": "glTF 2.0 binary",
@@ -57,7 +57,7 @@
   "runtime_storage": {
     "bind_mounts_only": true,
     "named_volumes_for_job_data": false,
-    "allowed_root": "/Users/zmartin/Documents/DroneTerrainApp/runtime/"
+    "allowed_root": "/Users/zmartin/Documents/AI Projects/DroneTerrainApp/runtime/"
   },
   "nodeodm": {
     "image": "opendronemap/nodeodm:3.6.2",

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { JobError, OrbStackError, PreflightBlockedError } from "../../pipeline/src/errors.ts";
+import { ComposeError, JobError, OrbStackError, PreflightBlockedError } from "../../pipeline/src/errors.ts";
+import { STALE_MOUNT_DEFERRED_MESSAGE } from "../../pipeline/src/lifecycle.ts";
 import { containerRecoveredError, isContainerError, plainError } from "../electron/plain-errors.ts";
 
 test("pipeline errors become plain sentences without commands", () => {
@@ -20,6 +21,10 @@ test("pipeline errors become plain sentences without commands", () => {
 
   const commandLeak = plainError(new JobError("docker compose up failed"));
   assert.doesNotMatch(commandLeak.detail, /docker compose/);
+
+  const deferred = plainError(new ComposeError(STALE_MOUNT_DEFERRED_MESSAGE));
+  assert.match(deferred.title, /previous workspace/);
+  assert.equal(deferred.detail, STALE_MOUNT_DEFERRED_MESSAGE);
 });
 
 test("a stopped container can be described after a restart", () => {

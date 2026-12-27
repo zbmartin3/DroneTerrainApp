@@ -14,7 +14,12 @@ import {
 } from "./harness/workspace.mts";
 
 test("git ls-files has no jpeg, glb, dmg, app bundle, runtime, fixtures, builds, or logs", () => {
-  assert.equal(REPO_ROOT, path.join(WORKSPACE_ROOT, "repo"));
+  const workspaceRepo = path.join(WORKSPACE_ROOT, "repo");
+  const worktreesRoot = path.join(WORKSPACE_ROOT, "worktrees") + path.sep;
+  assert.ok(
+    REPO_ROOT === workspaceRepo || REPO_ROOT.startsWith(worktreesRoot),
+    `checkout ${REPO_ROOT} must be ${workspaceRepo} or an isolated worktree under ${worktreesRoot}`,
+  );
   const violations = gitLsFiles(REPO_ROOT).flatMap((file) => {
     const violation = gitPathViolation(file);
     return violation === null ? [] : [violation];

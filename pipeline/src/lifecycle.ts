@@ -43,18 +43,41 @@ interface MountInfo {
   readonly RW?: boolean;
 }
 
-function composeArgs(extra: readonly string[]): string[] {
-  const args = ["compose", "-p", COMPOSE_PROJECT_NAME, "-f", COMPOSE_FILE];
-  if (fs.existsSync(COMPOSE_OVERRIDE)) args.push("-f", COMPOSE_OVERRIDE);
+export type NodeOdmIdleState = "idle" | "busy" | "unknown";
+
+/** Stand-ins used by unit tests. Production omits this and calls the real commands. */
+export interface EnsureNodeOdmControl {
+  readonly runCommand?: CommandRunner;
+  readonly socketExists?: () => boolean;
+  readonly skipOrbStack?: boolean;
+  readonly skipImagePull?: boolean;
+  readonly idleState?: () => Promise<NodeOdmIdleState>;
+  readonly waitHealthy?: () => Promise<NodeOdmInfo>;
+  readonly runtimeDir?: string;
+  readonly composeFile?: string;
+  readonly composeOverride?: string;
+  readonly readlinkTmp?: () => Promise<string>;
+}
+
+function yamlQuote(value: string): string {
+  return JSON.stringify(value);
+}
+
+function composeArgs(extra: readonly string[], composeFile: string, overrideFile: string): string[] {
+  const args = ["compose", "-p", COMPOSE_PROJECT_NAME, "-f", composeFile];
+  if (fs.existsSync(overrideFile)) args.push("-f", overrideFile);
   args.push(...extra);
   return args;
 }
 
-function runCompose(args: readonly string[]): ReturnType<typeof runCommand> {
-  return runCommand("docker", args, { env: composeProcessEnv() });
+function runCompose(
+  run: CommandRunner,
+  args: readonly string[],
+): ReturnType<typeof runCommand> {
+  return run("docker", args, { env: composeProcessEnv() });
 }
 
-function writeOverride(sourceDir: string): void {
+function writeOverride(sourceDir: string, runtimeDir: string, overrideFile: string): void {
   const resolved = path.resolve(sourceDir);
   if (!path.isAbsolute(resolved)) {
     throw new ComposeError(`source_dir is not absolute: ${sourceDir}`);
@@ -65,17 +88,17 @@ function writeOverride(sourceDir: string): void {
     "  nodeodm:",
     "    volumes:",
     "      - type: bind",
-    `        source: ${resolved}`,
-    `        target: ${resolved}`,
+    `        source: ${yamlQuote(resolved)}`,
+    `        target: ${yamlQuote(resolved)}`,
     "        read_only: true",
     "",
   ].join("\n");
-  fs.mkdirSync(RUNTIME_DIR, { recursive: true });
-  fs.writeFileSync(COMPOSE_OVERRIDE, yaml, "utf8");
+  fs.mkdirSync(runtimeDir, { recursive: true });
+  fs.writeFileSync(overrideFile, yaml, "utf8");
 }
 
-function clearOverride(): void {
-  if (fs.existsSync(COMPOSE_OVERRIDE)) fs.unlinkSync(COMPOSE_OVERRIDE);
+function clearOverride(overrideFile: string): void {
+  if (fs.existsSync(overrideFile)) fs.unlinkSync(overrideFile);
 }
 
 /**
@@ -169,10 +192,10 @@ export async function ensureOrbStack(
   }
 }
 
-export async function ensureDockerContext(): Promise<void> {
+export async function ensureDockerContext(run: CommandRunner = runCommand): Promise<void> {
   try {
-    await runCommand("docker", ["context", "use", DOCKER_CONTEXT]);
-    const shown = await runCommand("docker", ["context", "show"]);
+    await run("docker", ["context", "use", DOCKER_CONTEXT]);
+    const shown = await run("docker", ["context", "show"]);
     const name = shown.stdout.trim();
     if (name !== DOCKER_CONTEXT) {
       throw new DockerContextError(`docker context is ${name}, expected ${DOCKER_CONTEXT}`);
@@ -183,9 +206,9 @@ export async function ensureDockerContext(): Promise<void> {
   }
 }
 
-export async function pullNodeOdmImage(): Promise<void> {
+export async function pullNodeOdmImage(run: CommandRunner = runCommand): Promise<void> {
   try {
-    await runCommand("docker", ["pull", "--platform", NODEODM_PLATFORM, NODEODM_IMAGE]);
+    await run("docker", ["pull", "--platform", NODEODM_PLATFORM, NODEODM_IMAGE]);
   } catch (error) {
     throw new ImagePullError(`failed to pull ${NODEODM_IMAGE} for ${NODEODM_PLATFORM}`, {
       cause: error,
@@ -193,9 +216,13 @@ export async function pullNodeOdmImage(): Promise<void> {
   }
 }
 
-async function containerId(): Promise<string | null> {
+async function containerId(
+  run: CommandRunner,
+  composeFile: string,
+  overrideFile: string,
+): Promise<string | null> {
   try {
-    const result = await runCompose(composeArgs(["ps", "-aq", "nodeodm"]));
+    const result = await runCompose(run, composeArgs(["ps", "-aq", "nodeodm"], composeFile, overrideFile));
     const id = result.stdout.trim().split("\n").filter(Boolean)[0];
     return id ?? null;
   } catch {
@@ -204,13 +231,13 @@ async function containerId(): Promise<string | null> {
 }
 
 export async function nodeOdmContainerId(): Promise<string> {
-  const id = await containerId();
+  const id = await containerId(runCommand, COMPOSE_FILE, COMPOSE_OVERRIDE);
   if (!id) throw new ComposeError("NodeODM container is not present");
   return id;
 }
 
-async function inspectMounts(id: string): Promise<MountInfo[]> {
-  const result = await runCommand("docker", ["inspect", id, "--format", "{{json .Mounts}}"]);
+async function inspectMounts(run: CommandRunner, id: string): Promise<MountInfo[]> {
+  const result = await run("docker", ["inspect", id, "--format", "{{json .Mounts}}"]);
   const parsed: unknown = JSON.parse(result.stdout);
   return Array.isArray(parsed) ? (parsed as MountInfo[]) : [];
 }
@@ -226,27 +253,60 @@ function sourceBindReady(mounts: readonly MountInfo[], sourceDir: string): boole
   );
 }
 
-async function tasksBusy(): Promise<boolean> {
+function resolvedMountSource(source: string | undefined): string | null {
+  if (source === undefined || source.length === 0) return null;
+  return path.resolve(source);
+}
+
+/** True when the NodeODM runtime binds are not the current workspace runtime. */
+export function runtimeMountsAreStale(mounts: readonly MountInfo[], runtimeDir: string): boolean {
+  const expected = path.resolve(runtimeDir);
+  const dataMount = mounts.find((mount) => mount.Type === "bind" && mount.Destination === "/var/www/data");
+  if (dataMount !== undefined) {
+    const source = resolvedMountSource(dataMount.Source);
+    if (source !== expected) return true;
+  }
+  const runtimeBinds = mounts.filter((mount) => {
+    if (mount.Type !== "bind") return false;
+    const source = resolvedMountSource(mount.Source);
+    const destination = mount.Destination;
+    if (source === null || destination === undefined) return false;
+    return destination === "/var/www/data" || destination === source;
+  });
+  if (runtimeBinds.length === 0) return true;
+  return runtimeBinds.some((mount) => resolvedMountSource(mount.Source) !== expected);
+}
+
+export const STALE_MOUNT_DEFERRED_MESSAGE =
+  "NodeODM is still bound to the previous workspace folder. It was left running because a job is active or its idle state could not be determined. Other containers were not changed.";
+
+async function readIdleState(): Promise<NodeOdmIdleState> {
   try {
     const response = await fetch(`${NODEODM_URL}/task/list`);
-    if (!response.ok) return false;
+    if (!response.ok) return "unknown";
     const body: unknown = await response.json();
-    if (!Array.isArray(body)) return false;
-    return body.some((item) => {
+    if (!Array.isArray(body)) return "unknown";
+    const busy = body.some((item) => {
       if (item === null || typeof item !== "object") return false;
       const status = (item as { status?: { code?: number } }).status;
       return status?.code === 10 || status?.code === 20;
     });
+    return busy ? "busy" : "idle";
   } catch {
-    return false;
+    return "unknown";
   }
 }
 
-async function composeUp(forceRecreate: boolean): Promise<void> {
+async function composeUp(
+  run: CommandRunner,
+  forceRecreate: boolean,
+  composeFile: string,
+  overrideFile: string,
+): Promise<void> {
   const args = ["up", "-d", "--remove-orphans"];
   if (forceRecreate) args.push("--force-recreate");
   try {
-    await runCompose(composeArgs(args));
+    await runCompose(run, composeArgs(args, composeFile, overrideFile));
   } catch (error) {
     throw new ComposeError("docker compose up failed", { cause: error });
   }
@@ -298,35 +358,61 @@ export async function waitForNodeOdmHealthy(
  * Detect OrbStack, start it if needed, select the orbstack context, pull
  * nodeodm:3.6.2 for linux/arm64, and compose up. Recreates the container
  * when the per-job source bind is missing and no task is queued or running.
+ * Recreates only the NodeODM container when its runtime bind is the previous
+ * workspace and NodeODM is idle. Busy or unknown idle state defers recreation.
  */
-export async function ensureNodeOdm(options: LifecycleOptions = {}): Promise<NodeOdmInfo> {
-  await ensureOrbStack();
-  await ensureDockerContext();
-  await pullNodeOdmImage();
-  if (!fs.existsSync(RUNTIME_DIR)) {
-    throw new ComposeError(`runtime directory does not exist: ${RUNTIME_DIR}`);
+export async function ensureNodeOdm(
+  options: LifecycleOptions = {},
+  control: EnsureNodeOdmControl = {},
+): Promise<NodeOdmInfo> {
+  const run = control.runCommand ?? runCommand;
+  const runtimeDir = control.runtimeDir ?? RUNTIME_DIR;
+  const composeFile = control.composeFile ?? COMPOSE_FILE;
+  const overrideFile = control.composeOverride ?? COMPOSE_OVERRIDE;
+  if (control.skipOrbStack !== true) {
+    await ensureOrbStack(120_000, { runCommand: run, socketExists: control.socketExists });
+    await ensureDockerContext(run);
   }
-  if (options.sourceDir !== undefined) writeOverride(options.sourceDir);
-  else clearOverride();
+  if (control.skipImagePull !== true) await pullNodeOdmImage(run);
+  if (!fs.existsSync(runtimeDir)) {
+    throw new ComposeError(`runtime directory does not exist: ${runtimeDir}`);
+  }
+  if (options.sourceDir !== undefined) writeOverride(options.sourceDir, runtimeDir, overrideFile);
+  else clearOverride(overrideFile);
 
-  const existing = await containerId();
+  const existing = await containerId(run, composeFile, overrideFile);
   let recreate = existing === null;
-  if (existing !== null && options.sourceDir !== undefined) {
-    const mounts = await inspectMounts(existing);
-    recreate = !sourceBindReady(mounts, options.sourceDir);
+  let staleRuntime = false;
+  if (existing !== null) {
+    const mounts = await inspectMounts(run, existing);
+    staleRuntime = runtimeMountsAreStale(mounts, runtimeDir);
+    if (staleRuntime) recreate = true;
+    else if (options.sourceDir !== undefined) recreate = !sourceBindReady(mounts, options.sourceDir);
   }
-  if (recreate && existing !== null && (await tasksBusy())) {
-    throw new ComposeError(
-      "refusing to recreate the NodeODM container while a task is queued or running",
-    );
+  if (recreate && existing !== null) {
+    const idle = control.idleState !== undefined ? await control.idleState() : await readIdleState();
+    if (idle !== "idle") {
+      throw new ComposeError(
+        staleRuntime
+          ? STALE_MOUNT_DEFERRED_MESSAGE
+          : "refusing to recreate the NodeODM container while a task is queued or running",
+      );
+    }
   }
-  await composeUp(recreate);
-  const info = await waitForNodeOdmHealthy(options.healthTimeoutMs, options.healthIntervalMs);
-  const id = await nodeOdmContainerId();
-  const link = await runCommand("docker", ["exec", id, "readlink", "/var/www/tmp"]);
-  if (link.stdout.trim() !== "/var/www/data/upload-tmp") {
+  await composeUp(run, recreate, composeFile, overrideFile);
+  const info =
+    control.waitHealthy !== undefined
+      ? await control.waitHealthy()
+      : await waitForNodeOdmHealthy(options.healthTimeoutMs, options.healthIntervalMs);
+  const id = await containerId(run, composeFile, overrideFile);
+  if (!id) throw new ComposeError("NodeODM container is not present");
+  const link =
+    control.readlinkTmp !== undefined
+      ? await control.readlinkTmp()
+      : (await run("docker", ["exec", id, "readlink", "/var/www/tmp"])).stdout.trim();
+  if (link !== "/var/www/data/upload-tmp") {
     throw new ComposeError(
-      `expected /var/www/tmp to point at /var/www/data/upload-tmp, got ${link.stdout.trim() || "(not a symlink)"}`,
+      `expected /var/www/tmp to point at /var/www/data/upload-tmp, got ${link || "(not a symlink)"}`,
     );
   }
   return info;
@@ -334,7 +420,7 @@ export async function ensureNodeOdm(options: LifecycleOptions = {}): Promise<Nod
 
 export async function stopNodeOdm(): Promise<void> {
   try {
-    await runCompose(["compose", "-p", COMPOSE_PROJECT_NAME, "-f", COMPOSE_FILE, "stop", "nodeodm"]);
+    await runCompose(runCommand, ["compose", "-p", COMPOSE_PROJECT_NAME, "-f", COMPOSE_FILE, "stop", "nodeodm"]);
   } catch (error) {
     throw new ComposeError("docker compose stop failed", { cause: error });
   }
@@ -342,7 +428,7 @@ export async function stopNodeOdm(): Promise<void> {
 
 export async function downNodeOdm(): Promise<void> {
   try {
-    await runCompose(["compose", "-p", COMPOSE_PROJECT_NAME, "-f", COMPOSE_FILE, "down", "--remove-orphans"]);
+    await runCompose(runCommand, ["compose", "-p", COMPOSE_PROJECT_NAME, "-f", COMPOSE_FILE, "down", "--remove-orphans"]);
   } catch (error) {
     throw new ComposeError("docker compose down failed", { cause: error });
   }

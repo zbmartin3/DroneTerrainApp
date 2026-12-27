@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { _electron as electron } from "playwright";
 
@@ -8,7 +9,7 @@ import { workspaceRoot } from "../electron/workspace.ts";
 
 const require = createRequire(import.meta.url);
 const electronPath = require("electron") as string;
-const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const evidenceDir = path.join(workspaceRoot(), "logs", "m3");
 const jobId = process.env.DRONE_TERRAIN_PROBE_JOB ?? "161249e0-cc11-40b9-9541-13a1976becec";
 

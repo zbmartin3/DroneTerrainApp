@@ -110,6 +110,10 @@ export class AppController {
       await ensureNodeOdm(sourceDir === null ? {} : { sourceDir });
     } catch (error) {
       console.error(error);
+      if (error instanceof Error && /previous workspace folder/.test(error.message)) {
+        this.dispatch({ type: "failed", error: plainError(error) });
+        return;
+      }
       const restarted = await this.recover(sourceDir);
       if (!restarted) {
         this.dispatch({ type: "failed", error: containerRecoveredError(false) });

@@ -61,6 +61,13 @@ export function plainError(error: unknown): PlainError {
       detail: "The terrain engine could not be downloaded. Check that this Mac is online, then retry.",
     };
   }
+  if (code === "compose" && /previous workspace folder/.test(message)) {
+    return {
+      code,
+      title: "The processing engine is using the previous workspace",
+      detail: message,
+    };
+  }
   if (code === "compose" || code === "health_check" || code === "nodeodm" || code === "docker_context") {
     return {
       code,

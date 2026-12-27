@@ -11,9 +11,9 @@ import {
 } from "../pipeline/src/paths.ts";
 
 test("pipeline workspace root: unset, empty, and absolute values", () => {
-  assert.equal(resolveWorkspaceRoot(undefined, "/home/pilot"), path.join("/home/pilot", "Documents", "DroneTerrainApp"));
-  assert.equal(resolveWorkspaceRoot("", "/home/pilot"), path.join("/home/pilot", "Documents", "DroneTerrainApp"));
-  assert.equal(resolveWorkspaceRoot("   ", "/home/pilot"), path.join("/home/pilot", "Documents", "DroneTerrainApp"));
+  assert.equal(resolveWorkspaceRoot(undefined, "/home/pilot"), path.join("/home/pilot", "Documents", "AI Projects", "DroneTerrainApp"));
+  assert.equal(resolveWorkspaceRoot("", "/home/pilot"), path.join("/home/pilot", "Documents", "AI Projects", "DroneTerrainApp"));
+  assert.equal(resolveWorkspaceRoot("   ", "/home/pilot"), path.join("/home/pilot", "Documents", "AI Projects", "DroneTerrainApp"));
   assert.equal(resolveWorkspaceRoot("/tmp/drone-work", "/home/pilot"), "/tmp/drone-work");
   assert.equal(
     resolveWorkspaceRoot(process.env.DRONE_TERRAIN_WORKSPACE_ROOT, os.homedir()),
@@ -34,6 +34,12 @@ test("pipeline workspace root rejects a non-empty relative value", () => {
     () => resolveWorkspaceRoot("Documents/DroneTerrainApp", "/home/pilot"),
     /must be an absolute path/,
   );
+});
+
+test("pipeline default workspace root includes the space in AI Projects", () => {
+  const resolved = resolveWorkspaceRoot(undefined, "/home/pilot");
+  assert.equal(resolved.includes("AI Projects"), true);
+  assert.equal(resolved.includes("/Documents/DroneTerrainApp"), false);
 });
 
 test("compose.yaml and lifecycle share the fixed Compose project name", () => {

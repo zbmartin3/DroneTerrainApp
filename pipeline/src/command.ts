@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
 
+import { isOrbOrDockerCommand, resolveTool, withFinderToolPath } from "./tool-path.ts";
+
 export interface CommandResult {
   readonly stdout: string;
   readonly stderr: string;
@@ -40,19 +42,25 @@ const MAX_BUFFER = 32 * 1024 * 1024;
 /**
  * Run a command without a shell. Rejects with CommandError on a non-zero
  * exit or when the binary cannot be spawned.
+ * `orb` and `docker` resolve through a Finder-safe PATH, and child processes
+ * inherit that PATH so Compose helpers can find OrbStack tools.
  */
 export function runCommand(
   command: string,
   args: readonly string[],
   options?: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv },
 ): Promise<CommandResult> {
+  const env = isOrbOrDockerCommand(command)
+    ? withFinderToolPath(options?.env ?? process.env)
+    : (options?.env ?? process.env);
+  const executable = isOrbOrDockerCommand(command) ? resolveTool(command, env) : command;
   return new Promise((resolve, reject) => {
     execFile(
-      command,
+      executable,
       [...args],
       {
         cwd: options?.cwd,
-        env: options?.env ?? process.env,
+        env,
         maxBuffer: MAX_BUFFER,
         encoding: "utf8",
       },

@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { remapJobMetadataPaths } from "../../pipeline/src/legacy-paths.ts";
 import { validateJobMetadata } from "../../pipeline/src/metadata.ts";
 import { isJobId } from "../shared/job-id.ts";
 import { SAVED_JOB_STATUSES, type SavedJob, type SavedJobStatus, type ViewerJob } from "../shared/types.ts";
+import { workspaceRoot } from "./workspace.ts";
 
 /** Cancel is the default and the escape button. Delete is an explicit choice. */
 export const DELETE_JOB_BUTTONS = ["Delete saved model", "Cancel"] as const;
@@ -53,6 +55,8 @@ function realInside(file: string, parent: string): boolean {
 }
 
 function orthomosaicInside(jobDir: string, orthoPath: string | null): boolean {
+  const local = path.join(jobDir, "orthomosaic.tif");
+  if (fs.existsSync(local) && realInside(local, jobDir)) return true;
   if (orthoPath === null) return false;
   if (!fs.existsSync(orthoPath)) return false;
   return realInside(orthoPath, jobDir);
@@ -108,7 +112,7 @@ function loadViewerJob(jobsDir: string, jobId: string): {
   }
   const validated = validateJobMetadata(parsed);
   if (!validated.ok || validated.value.job_id !== jobId) return null;
-  const metadata = validated.value;
+  const metadata = remapJobMetadataPaths(validated.value, workspaceRoot());
   let modelStat: fs.Stats;
   let metadataStat: fs.Stats;
   try {

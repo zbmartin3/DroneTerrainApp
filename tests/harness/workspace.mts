@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url";
 /**
  * Workspace root for the M0 harness.
  * `DRONE_TERRAIN_WORKSPACE_ROOT` when it is set, otherwise
- * `~/Documents/DroneTerrainApp` from `os.homedir()`. Logs and fixtures live
+ * `~/Documents/AI Projects/DroneTerrainApp` from `os.homedir()`. Logs and fixtures live
  * here, outside the git repo.
  */
 export function resolveWorkspaceRoot(envValue: string | undefined, homeDir: string): string {
   if (envValue !== undefined && envValue.trim().length > 0) return path.resolve(envValue);
-  return path.join(homeDir, "Documents", "DroneTerrainApp");
+  return path.join(homeDir, "Documents", "AI Projects", "DroneTerrainApp");
 }
 
 export const WORKSPACE_ROOT = resolveWorkspaceRoot(

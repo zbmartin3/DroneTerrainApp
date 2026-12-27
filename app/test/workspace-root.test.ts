@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { resolveWorkspaceRoot, workspaceRoot } from "../electron/workspace.ts";
 
@@ -23,9 +24,9 @@ function sourceFiles(dir: string): string[] {
 }
 
 test("the workspace root follows the environment, then the home Documents folder", () => {
-  assert.equal(resolveWorkspaceRoot(undefined, "/home/pilot"), path.join("/home/pilot", "Documents", "DroneTerrainApp"));
-  assert.equal(resolveWorkspaceRoot("", "/home/pilot"), path.join("/home/pilot", "Documents", "DroneTerrainApp"));
-  assert.equal(resolveWorkspaceRoot("   ", "/home/pilot"), path.join("/home/pilot", "Documents", "DroneTerrainApp"));
+  assert.equal(resolveWorkspaceRoot(undefined, "/home/pilot"), path.join("/home/pilot", "Documents", "AI Projects", "DroneTerrainApp"));
+  assert.equal(resolveWorkspaceRoot("", "/home/pilot"), path.join("/home/pilot", "Documents", "AI Projects", "DroneTerrainApp"));
+  assert.equal(resolveWorkspaceRoot("   ", "/home/pilot"), path.join("/home/pilot", "Documents", "AI Projects", "DroneTerrainApp"));
   assert.equal(resolveWorkspaceRoot("/tmp/drone-work", "/home/pilot"), "/tmp/drone-work");
   assert.equal(workspaceRoot(), resolveWorkspaceRoot(process.env.DRONE_TERRAIN_WORKSPACE_ROOT, os.homedir()));
 });
@@ -46,7 +47,7 @@ test("a relative DRONE_TERRAIN_WORKSPACE_ROOT is rejected", () => {
 });
 
 test("app source has no absolute home path", () => {
-  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const hits = sourceFiles(root).flatMap((file) => {
     const text = fs.readFileSync(file, "utf8");
     return text.includes(homeNeedle) ? [path.relative(root, file)] : [];

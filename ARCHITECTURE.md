@@ -19,7 +19,7 @@ Standalone macOS `.app` (Electron + React + TypeScript + Three.js). User picks a
 
 ## 3. Workspace (hard)
 
-Root: `/Users/zmartin/Documents/DroneTerrainApp/` (name locked by Zach 29 Nov 2026).
+Root: `/Users/zmartin/Documents/AI Projects/DroneTerrainApp/` (name locked by Zach 29 Nov 2026).
 
 | Path | Purpose |
 |---|---|
