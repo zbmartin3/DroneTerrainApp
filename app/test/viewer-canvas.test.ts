@@ -1,56 +1,71 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canvasContextLost, canvasForNewSession, type CanvasLike, type ContextProbe } from "../renderer/viewer/canvas.ts";
+import { attachSessionCanvas, detachSessionCanvas, type CanvasDocument, type SessionCanvas, type SessionStage } from "../renderer/viewer/canvas.ts";
 
-class FakeCanvas implements CanvasLike {
-  context: ContextProbe | null;
-  replacedWith: FakeCanvas | null = null;
+class FakeCanvas implements SessionCanvas {
+  parentElement: SessionStage | null = null;
+  attrs = new Map<string, string>();
+  getContextCalls = 0;
 
-  constructor(context: ContextProbe | null) {
-    this.context = context;
+  setAttribute(name: string, value: string): void {
+    this.attrs.set(name, value);
   }
 
-  getContext(_contextId: "webgl2" | "webgl"): ContextProbe | null {
-    return this.context;
+  getContext(): null {
+    this.getContextCalls += 1;
+    return null;
   }
 
-  cloneNode(): FakeCanvas {
-    return new FakeCanvas(null);
-  }
-
-  replaceWith(node: never): void {
-    this.replacedWith = node as FakeCanvas;
+  remove(): void {
+    this.parentElement = null;
   }
 }
 
-test("a fresh canvas is reused for the first WebGL session", () => {
-  const canvas = new FakeCanvas(null);
-  assert.equal(canvasContextLost(canvas), false);
-  assert.equal(canvasForNewSession(canvas), canvas);
-  assert.equal(canvas.replacedWith, null);
+class FakeStage implements SessionStage {
+  children: FakeCanvas[] = [];
+
+  replaceChildren(...nodes: never[]): void {
+    const canvas = nodes[0] as unknown as FakeCanvas;
+    this.children = [canvas];
+    canvas.parentElement = this;
+  }
+
+  contains(canvas: never): boolean {
+    return this.children.includes(canvas as unknown as FakeCanvas);
+  }
+}
+
+function fakeDocument(created: FakeCanvas[]): CanvasDocument {
+  return {
+    createElement: () => {
+      const canvas = new FakeCanvas();
+      created.push(canvas);
+      return canvas;
+    },
+  };
+}
+
+test("a session canvas is created without probing WebGL attributes", () => {
+  const stage = new FakeStage();
+  const created: FakeCanvas[] = [];
+  const canvas = attachSessionCanvas(stage, fakeDocument(created)) as FakeCanvas;
+  assert.equal(canvas.getContextCalls, 0);
+  assert.equal(canvas.attrs.get("data-testid"), "terrain-canvas");
+  assert.equal(stage.children.length, 1);
+  detachSessionCanvas(stage, canvas);
+  assert.equal(canvas.parentElement, null);
 });
 
-test("a live WebGL context stays on the same canvas", () => {
-  const canvas = new FakeCanvas({ isContextLost: () => false });
-  assert.equal(canvasContextLost(canvas), false);
-  assert.equal(canvasForNewSession(canvas), canvas);
-});
-
-test("a lost WebGL context is replaced before the next session", () => {
-  const canvas = new FakeCanvas({ isContextLost: () => true });
-  assert.equal(canvasContextLost(canvas), true);
-  const next = canvasForNewSession(canvas);
-  assert.notEqual(next, canvas);
-  assert.equal(canvas.replacedWith, next);
-  assert.equal(canvasContextLost(next), false);
-});
-
-test("dispose still loses the context; remount must not reuse that canvas", () => {
-  const first = new FakeCanvas({ isContextLost: () => false });
-  // TerrainSession.dispose() calls renderer.forceContextLoss().
-  first.context = { isContextLost: () => true };
-  const second = canvasForNewSession(first);
+test("a remount replaces the previous session canvas instead of reusing it", () => {
+  const stage = new FakeStage();
+  const created: FakeCanvas[] = [];
+  const first = attachSessionCanvas(stage, fakeDocument(created)) as FakeCanvas;
+  detachSessionCanvas(stage, first);
+  const second = attachSessionCanvas(stage, fakeDocument(created)) as FakeCanvas;
   assert.notEqual(second, first);
-  assert.equal(second.getContext("webgl"), null);
+  assert.equal(created.length, 2);
+  assert.equal(first.getContextCalls, 0);
+  assert.equal(second.getContextCalls, 0);
+  assert.equal(stage.children[0], second);
 });

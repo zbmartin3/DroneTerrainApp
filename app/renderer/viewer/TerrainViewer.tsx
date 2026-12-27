@@ -11,7 +11,7 @@ import { terrainModelUrl } from "../../shared/job-id.ts";
 import type { Measurement } from "../../shared/measure.ts";
 import type { ViewerJob } from "../../shared/types.ts";
 import { designReadout } from "../../shared/design-readout.ts";
-import { canvasForNewSession } from "./canvas.ts";
+import { attachSessionCanvas, detachSessionCanvas } from "./canvas.ts";
 import { TerrainSession, type DesignUpdate, type MeasureUpdate } from "./mount.ts";
 
 interface TerrainViewerProps {
@@ -20,7 +20,7 @@ interface TerrainViewerProps {
 }
 
 export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [label, setLabel] = useState("Loading the model…");
   const [error, setError] = useState<string | null>(null);
@@ -43,12 +43,11 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
   const overlayReady = useRef(false);
 
   useEffect(() => {
-    const mounted = canvasRef.current;
-    if (!mounted) return undefined;
-    // React StrictMode remounts this effect on the same canvas. dispose()
-    // loses that canvas WebGL context, so the next session needs a fresh node.
-    const canvas = canvasForNewSession(mounted);
-    canvasRef.current = canvas;
+    const stage = stageRef.current;
+    if (!stage) return undefined;
+    // Each session gets its own canvas. StrictMode dispose loses the previous
+    // context, and a new canvas lets Three.js set the original attributes.
+    const canvas = attachSessionCanvas(stage, document) as HTMLCanvasElement;
     overlayReady.current = false;
     const session = new TerrainSession({
       canvas,
@@ -121,6 +120,7 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
       overlayReady.current = false;
       session.dispose();
       sessionRef.current = null;
+      detachSessionCanvas(stage, canvas);
     };
     // The slider state is applied through the handlers below. Reloading on
     // those changes would parse the model again.
@@ -311,9 +311,7 @@ export function TerrainViewer({ job, onClose }: TerrainViewerProps) {
           {exportStatus ?? "\u00a0"}
         </p>
       </div>
-      <div className="viewer-stage">
-        <canvas ref={canvasRef} data-testid="terrain-canvas" />
-      </div>
+      <div className="viewer-stage" ref={stageRef} />
       {status === "error" ? (
         <p className="viewer-error" data-testid="viewer-error">
           {error}
